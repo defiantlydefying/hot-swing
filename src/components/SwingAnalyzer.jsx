@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { DrawingUtils, PoseLandmarker } from '@mediapipe/tasks-vision'
 import { analyzeVideo, ANALYSIS_FPS } from '../pose/analyzeVideo'
-import { frameMetrics } from '../analysis/angles'
+import { frameMetrics, sideJoints } from '../analysis/angles'
 import { swingSummary } from '../analysis/scoring'
 
 const MAX_SECONDS = 15
 const MIN_BOX_PX = 20
+// How many past frames of the wrist's path to draw.
+const TRAIL_FRAMES = 10
+
+const PATH_LABELS = { topspin: 'low to high (topspin)', flat: 'flat', slice: 'high to low (slice)' }
 
 export default function SwingAnalyzer() {
   const videoRef = useRef(null)
@@ -155,6 +159,23 @@ export default function SwingAnalyzer() {
       ctx.strokeRect(frame.crop.x, frame.crop.y, frame.crop.w, frame.crop.h)
     }
 
+    // The hitting wrist's recent path, fading out the further back it goes.
+    const { wrist } = sideJoints(handedness)
+    const trail = frames
+      .slice(Math.max(0, index - TRAIL_FRAMES), index + 1)
+      .map((f) => f.landmarks?.[wrist])
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1]
+      const b = trail[i]
+      if (!a || !b) continue
+      ctx.strokeStyle = `rgba(255, 120, 60, ${i / trail.length})`
+      ctx.lineWidth = lineWidth * 1.5
+      ctx.beginPath()
+      ctx.moveTo(a.x * canvas.width, a.y * canvas.height)
+      ctx.lineTo(b.x * canvas.width, b.y * canvas.height)
+      ctx.stroke()
+    }
+
     if (!frame?.landmarks) {
       setCurrent(null)
       return
@@ -166,7 +187,15 @@ export default function SwingAnalyzer() {
       lineWidth,
     })
     drawing.drawLandmarks(frame.landmarks, { color: '#ffffff', radius: lineWidth })
-    setCurrent(frameMetrics(frame.worldLandmarks, handedness))
+    const speed = summary?.motion?.speeds[index]
+    setCurrent({ ...frameMetrics(frame.worldLandmarks, handedness), wristSpeedMph: speed ?? null })
+  }
+
+  function jumpToFastest() {
+    const video = videoRef.current
+    if (!video || !summary?.motion) return
+    video.pause()
+    video.currentTime = summary.motion.contactTime
   }
 
   // Redraw while the video plays, and when it is paused or scrubbed.
@@ -192,7 +221,7 @@ export default function SwingAnalyzer() {
   // Recompute the summary when the analysis finishes or handedness changes.
   useEffect(() => {
     if (status === 'done' && framesRef.current) {
-      setSummary(swingSummary(framesRef.current, handedness))
+      setSummary(swingSummary(framesRef.current, handedness, ANALYSIS_FPS))
     }
   }, [status, handedness])
 
@@ -267,6 +296,10 @@ export default function SwingAnalyzer() {
                 <dd>{current.wristAboveShoulder.toFixed(2)} torsos</dd>
                 <dt>Shoulder–hip separation</dt>
                 <dd>{current.shoulderHipSeparation.toFixed(0)}°</dd>
+                <dt>Wrist speed</dt>
+                <dd>
+                  {current.wristSpeedMph === null ? '–' : `${current.wristSpeedMph.toFixed(0)} mph`}
+                </dd>
               </dl>
             ) : (
               <p className="muted">No player found in this frame.</p>
@@ -275,6 +308,24 @@ export default function SwingAnalyzer() {
 
           <div className="panel">
             <h2>Whole swing</h2>
+            {summary?.motion && (
+              <div className="headline">
+                <div>
+                  <span className="big">{summary.motion.wristSpeedMph.toFixed(0)}</span> mph
+                  <div className="muted">swing speed (wrist)</div>
+                </div>
+                <div>
+                  <span className="big">
+                    {summary.motion.pathAngle > 0 ? '+' : ''}
+                    {summary.motion.pathAngle.toFixed(0)}°
+                  </span>
+                  <div className="muted">{PATH_LABELS[summary.motion.pathType]}</div>
+                </div>
+                <button className="secondary" onClick={jumpToFastest}>
+                  Jump to fastest moment
+                </button>
+              </div>
+            )}
             {summary ? (
               <dl>
                 <dt>Player found in</dt>

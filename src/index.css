@@ -76,3 +76,12 @@ dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
   touch-action: none;
 }
 button.secondary { background: transparent; color: var(--accent); font-weight: 400; }
+
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.headline .big { font-size: 2rem; font-weight: 700; color: var(--accent); }

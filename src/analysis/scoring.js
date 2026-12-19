@@ -1,10 +1,11 @@
 import { frameMetrics } from './angles'
+import { swingMotion } from './motion'
 
 /**
  * Summary numbers for a whole swing, built from every frame's metrics.
  * This is the raw material for the style score.
  */
-export function swingSummary(frames, handedness) {
+export function swingSummary(frames, handedness, fps) {
   const metrics = frames
     .map((f) => frameMetrics(f.worldLandmarks, handedness))
     .filter(Boolean)
@@ -12,6 +13,7 @@ export function swingSummary(frames, handedness) {
 
   const values = (key) => metrics.map((m) => m[key])
   return {
+    motion: swingMotion(frames, handedness, fps),
     framesWithPlayer: metrics.length,
     totalFrames: frames.length,
     lowestKneeAngle: Math.min(...values('kneeAngle')),
