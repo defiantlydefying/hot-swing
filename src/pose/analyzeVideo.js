@@ -1,6 +1,8 @@
 import { getPoseLandmarker } from './poseLandmarker'
 
-export const ANALYSIS_FPS = 30
+// Analyze at most this many frames per second. Slow-motion video at 240 fps
+// is analyzed at 120, which is plenty and twice as fast.
+export const MAX_ANALYSIS_FPS = 120
 
 // MediaPipe requires timestamps that only ever increase, even across
 // different videos, so this counter lives for the whole page session.
@@ -37,7 +39,9 @@ function bodyCenter(landmarks, video) {
 }
 
 /**
- * Steps through the video at ANALYSIS_FPS and runs pose detection on each frame.
+ * Steps through the video at `fps` frames per second and runs pose detection
+ * on each frame. range ({ start, end } in seconds) limits it to part of the
+ * video; without it, the whole video is analyzed.
  *
  * playerBox ({ x, y, w, h } in video pixels) is the area around the player.
  * Players are often small in tennis footage, and the model misses people who
@@ -53,9 +57,11 @@ function bodyCenter(landmarks, video) {
  * worldLandmarks: the same 33 points in meters, centered on the hips, for angles
  * landmarks and worldLandmarks are null when no person was found.
  */
-export async function analyzeVideo(video, playerBox, onProgress) {
+export async function analyzeVideo(video, playerBox, fps, range, onProgress) {
   const landmarker = await getPoseLandmarker()
-  const frameCount = Math.floor(video.duration * ANALYSIS_FPS)
+  const start = range?.start ?? 0
+  const end = Math.min(range?.end ?? video.duration, video.duration)
+  const frameCount = Math.floor((end - start) * fps)
   const frames = []
 
   const canvas = document.createElement('canvas')
@@ -70,9 +76,10 @@ export async function analyzeVideo(video, playerBox, onProgress) {
     : null
 
   for (let i = 0; i < frameCount; i++) {
-    const time = i / ANALYSIS_FPS
+    // Aim for the middle of each frame so seeking lands on the right one.
+    const time = start + (i + 0.5) / fps
     await seekTo(video, time)
-    lastTimestampMs += 1000 / ANALYSIS_FPS
+    lastTimestampMs += 1000 / fps
 
     let landmarks = null
     let worldLandmarks = null
@@ -106,6 +113,6 @@ export async function analyzeVideo(video, playerBox, onProgress) {
     onProgress?.((i + 1) / frameCount)
   }
 
-  await seekTo(video, 0)
+  await seekTo(video, start)
   return frames
 }

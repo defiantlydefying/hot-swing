@@ -1,110 +1,200 @@
-import { sideJoints } from './angles'
+import { isReliable, sideJoints } from './angles'
 
 const MPS_TO_MPH = 2.23694
-// Body points the model is less sure about than this are skipped.
-const MIN_VISIBILITY = 0.5
-// How many frames on each side of contact to use when measuring the swing path.
-const PATH_WINDOW = 3
+// Real wrist speeds stay well under this (top pros reach roughly 20 m/s).
+// Anything faster is a tracking glitch, like a body point jumping between frames.
+const MAX_REAL_WRIST_MPS = 30
+// Positions are averaged over this much time to steady the jitter.
+const SMOOTHING_SECONDS = 1 / 30
+// Time on each side of contact used to measure the swing path.
+const PATH_WINDOW_SECONDS = 0.1
+// Swings at least this fraction of the fastest swing's speed count as swings.
+const MIN_SWING_FRACTION = 0.5
+// Real-time seconds that must separate two swings.
+const MIN_SECONDS_BETWEEN_SWINGS = 0.8
+// Real-time seconds before and after a swing's fastest moment that belong to it.
+const SWING_BEFORE_SECONDS = 0.8
+const SWING_AFTER_SECONDS = 0.6
 // Swing path angles (degrees) that count as topspin or slice.
 const TOPSPIN_MIN_ANGLE = 10
 const SLICE_MAX_ANGLE = -5
 
 /**
  * The hitting wrist's position in every frame, in meters (world landmarks),
- * or null where the wrist was not found or the model was unsure.
- * Positions are smoothed over 3 frames, because speeds come from
- * differences between frames and small jitter would otherwise look like speed.
+ * or null where it is not reliable. Positions are averaged with nearby
+ * frames, because speeds come from differences between frames and small
+ * jitter would otherwise look like speed.
  */
-function wristTrack(frames, handedness) {
+function wristTrack(frames, handedness, fps) {
   const { wrist } = sideJoints(handedness)
-  const raw = frames.map((f) => {
-    const p = f.worldLandmarks?.[wrist]
-    if (!p || (p.visibility ?? 1) < MIN_VISIBILITY) return null
-    return { x: p.x, y: p.y, z: p.z }
-  })
+  const raw = frames.map((f) => (isReliable(f, wrist) ? f.worldLandmarks[wrist] : null))
+  const reach = Math.max(1, Math.round((SMOOTHING_SECONDS * fps) / 2))
 
   return raw.map((p, i) => {
     if (!p) return null
-    const neighbors = [raw[i - 1], p, raw[i + 1]].filter(Boolean)
-    return {
-      x: neighbors.reduce((s, q) => s + q.x, 0) / neighbors.length,
-      y: neighbors.reduce((s, q) => s + q.y, 0) / neighbors.length,
-      z: neighbors.reduce((s, q) => s + q.z, 0) / neighbors.length,
-    }
+    const near = raw.slice(Math.max(0, i - reach), i + reach + 1).filter(Boolean)
+    const avg = (k) => near.reduce((s, q) => s + q[k], 0) / near.length
+    return { x: avg('x'), y: avg('y'), z: avg('z') }
   })
 }
 
 /**
- * Wrist velocity in meters per second at every frame (null where unknown).
- * Uses the frames on either side, so a frame needs both neighbors.
+ * Wrist velocity in meters per second of real time at every frame (null
+ * where unknown), from the frames on either side. slowMotion is how many
+ * times slower than real life the clip plays (1 for normal video).
  */
-function wristVelocities(track, fps) {
+function wristVelocities(track, fps, slowMotion) {
   return track.map((_, i) => {
     const before = track[i - 1]
     const after = track[i + 1]
     if (!before || !after) return null
-    const dt = 2 / fps
-    return {
+    const dt = 2 / fps / slowMotion
+    const v = {
       x: (after.x - before.x) / dt,
       y: (after.y - before.y) / dt,
       z: (after.z - before.z) / dt,
     }
+    return Math.hypot(v.x, v.y, v.z) > MAX_REAL_WRIST_MPS ? null : v
   })
 }
 
-const speedOf = (v) => Math.hypot(v.x, v.y, v.z)
+/**
+ * The top of the speed curve. The true peak usually falls between two
+ * frames, so fit a curve through the fastest frame and its neighbors and
+ * take the curve's highest point instead of just the fastest frame.
+ */
+function peakBetweenFrames(speeds, i) {
+  const a = speeds[i - 1]
+  const b = speeds[i]
+  const c = speeds[i + 1]
+  if (a === null || a === undefined || c === null || c === undefined) return b
+  const curve = a - 2 * b + c
+  if (curve >= 0) return b
+  return b - ((a - c) * (a - c)) / (8 * curve)
+}
+
+/**
+ * Wrist velocities (m/s, real time) and speeds (mph) for every frame.
+ */
+export function wristSpeeds(frames, handedness, fps, slowMotion = 1) {
+  const track = wristTrack(frames, handedness, fps)
+  const velocities = wristVelocities(track, fps, slowMotion)
+  const speeds = velocities.map((v) => (v ? Math.hypot(v.x, v.y, v.z) * MPS_TO_MPH : null))
+  return { velocities, speeds }
+}
+
+/**
+ * Finds each separate swing in the clip, so a clip with several shots can be
+ * looked at one swing at a time. A swing is a burst of wrist speed at least
+ * half as fast as the fastest one in the clip.
+ *
+ * Returns [{ peakIndex, startIndex, endIndex }] in the order they happen.
+ */
+export function findSwings(frames, handedness, fps, slowMotion = 1) {
+  const { speeds } = wristSpeeds(frames, handedness, fps, slowMotion)
+  // Steady the speed curve a little so one noisy frame does not count as a swing.
+  const smooth = speeds.map((s, i) => {
+    const near = speeds.slice(Math.max(0, i - 1), i + 2).filter((v) => v !== null)
+    return s === null || near.length === 0 ? null : near.reduce((a, b) => a + b, 0) / near.length
+  })
+  const known = smooth.filter((v) => v !== null)
+  if (known.length === 0) return []
+  const fastest = Math.max(...known)
+
+  // Video frames per real-time second (slow motion stretches a swing over more frames).
+  const framesPerSecond = fps * slowMotion
+  const separation = Math.round(MIN_SECONDS_BETWEEN_SWINGS * framesPerSecond)
+
+  // Take the fastest remaining moment, skip anything too close to it, repeat.
+  const order = smooth
+    .map((v, i) => ({ v, i }))
+    .filter((p) => p.v !== null && p.v >= fastest * MIN_SWING_FRACTION)
+    .sort((a, b) => b.v - a.v)
+  const peaks = []
+  for (const p of order) {
+    if (peaks.every((q) => Math.abs(q - p.i) >= separation)) peaks.push(p.i)
+  }
+  peaks.sort((a, b) => a - b)
+
+  const before = Math.round(SWING_BEFORE_SECONDS * framesPerSecond)
+  const after = Math.round(SWING_AFTER_SECONDS * framesPerSecond)
+  return peaks.map((peak, k) => {
+    // Neighboring swings split the frames between them at the midpoint.
+    const prevLimit = k > 0 ? Math.floor((peaks[k - 1] + peak) / 2) + 1 : 0
+    const nextLimit = k < peaks.length - 1 ? Math.floor((peak + peaks[k + 1]) / 2) : frames.length - 1
+    return {
+      peakIndex: peak,
+      startIndex: Math.max(prevLimit, peak - before),
+      endIndex: Math.min(nextLimit, peak + after),
+    }
+  })
+}
 
 /**
  * Speed and direction of the swing.
  *
+ * options.slowMotion: how many times slower than real life the clip plays
+ *   (1 = normal, 4 = quarter-speed slow motion). Speeds are scaled by this.
+ * options.contactIndex: a contact frame the player chose by hand. Without
+ *   it, the fastest frame is used.
+ * options.swing: { startIndex, endIndex } from findSwings, to measure only
+ *   that swing. Without it, the whole clip is used.
+ *
+ * Returns null if the wrist was not tracked well enough. Otherwise:
  * - wristSpeedMph: the hitting wrist's top speed. The racket head moves
  *   faster than the wrist, so this is "swing speed," not ball speed.
- *   At 30 frames per second the true peak falls between frames, so this
- *   reads low. Compare swings filmed the same way rather than trusting the
- *   exact number.
- * - contactIndex: the frame where the wrist is fastest. In a groundstroke
- *   that is just after contact, early in the follow-through (about 0.1 s
- *   after contact on a test forehand).
+ * - fastestIndex: the frame where the wrist is fastest. In a groundstroke
+ *   that is just after contact, early in the follow-through.
+ * - contactIndex / contactTime / contactIsManual: the frame used as contact.
  * - pathAngle: the direction the wrist travels around contact, in degrees.
  *   Positive means low to high (topspin), negative means high to low (slice).
  * - pathType: 'topspin', 'flat' or 'slice', from pathAngle.
  * - speeds: wrist speed in mph for every frame (null where unknown).
- *
- * Returns null if the wrist was not tracked well enough.
  */
-export function swingMotion(frames, handedness, fps) {
-  const track = wristTrack(frames, handedness)
-  const velocities = wristVelocities(track, fps)
-  const speeds = velocities.map((v) => (v ? speedOf(v) * MPS_TO_MPH : null))
+export function swingMotion(frames, handedness, fps, options = {}) {
+  const slowMotion = options.slowMotion ?? 1
+  const { velocities, speeds } = wristSpeeds(frames, handedness, fps, slowMotion)
+  const first = options.swing?.startIndex ?? 0
+  const last = options.swing?.endIndex ?? frames.length - 1
 
-  let contactIndex = -1
-  speeds.forEach((s, i) => {
-    if (s !== null && (contactIndex === -1 || s > speeds[contactIndex])) contactIndex = i
-  })
-  if (contactIndex === -1) return null
-
-  // Average the wrist's direction over a few frames around contact.
-  const around = velocities
-    .slice(Math.max(0, contactIndex - PATH_WINDOW), contactIndex + PATH_WINDOW + 1)
-    .filter(Boolean)
-  const avg = {
-    x: around.reduce((s, v) => s + v.x, 0) / around.length,
-    y: around.reduce((s, v) => s + v.y, 0) / around.length,
-    z: around.reduce((s, v) => s + v.z, 0) / around.length,
+  let fastestIndex = -1
+  for (let i = first; i <= last; i++) {
+    const s = speeds[i]
+    if (s !== null && (fastestIndex === -1 || s > speeds[fastestIndex])) fastestIndex = i
   }
-  // World y points down, so "up" is -y.
-  const up = -avg.y
-  const across = Math.hypot(avg.x, avg.z)
-  const pathAngle = (Math.atan2(up, across) * 180) / Math.PI
+  if (fastestIndex === -1) return null
 
-  let pathType = 'flat'
-  if (pathAngle >= TOPSPIN_MIN_ANGLE) pathType = 'topspin'
-  else if (pathAngle <= SLICE_MAX_ANGLE) pathType = 'slice'
+  const manual =
+    Number.isInteger(options.contactIndex) &&
+    options.contactIndex >= first &&
+    options.contactIndex <= last
+  const contactIndex = manual ? options.contactIndex : fastestIndex
+
+  // Average the wrist's direction over a short time around contact.
+  const reach = Math.max(1, Math.round(PATH_WINDOW_SECONDS * fps))
+  const around = velocities
+    .slice(Math.max(0, contactIndex - reach), contactIndex + reach + 1)
+    .filter(Boolean)
+
+  let pathAngle = null
+  let pathType = null
+  if (around.length > 0) {
+    const avg = (k) => around.reduce((s, v) => s + v[k], 0) / around.length
+    // World y points down, so "up" is -y.
+    const up = -avg('y')
+    const across = Math.hypot(avg('x'), avg('z'))
+    pathAngle = (Math.atan2(up, across) * 180) / Math.PI
+    pathType = 'flat'
+    if (pathAngle >= TOPSPIN_MIN_ANGLE) pathType = 'topspin'
+    else if (pathAngle <= SLICE_MAX_ANGLE) pathType = 'slice'
+  }
 
   return {
-    wristSpeedMph: speeds[contactIndex],
+    wristSpeedMph: peakBetweenFrames(speeds, fastestIndex),
+    fastestIndex,
     contactIndex,
     contactTime: frames[contactIndex].time,
+    contactIsManual: Boolean(manual),
     pathAngle,
     pathType,
     speeds,

@@ -85,3 +85,17 @@ button.secondary { background: transparent; color: var(--accent); font-weight: 4
   margin-bottom: 16px;
 }
 .headline .big { font-size: 2rem; font-weight: 700; color: var(--accent); }
+
+.warning {
+  background: rgba(255, 180, 60, 0.12);
+  border-left: 3px solid #ffb43c;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+.small { font-size: 0.85rem; }
+.contact-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.contact-buttons button { padding: 6px 12px; font-size: 0.9rem; }
+
+.range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.range button, .swing-chips button { padding: 6px 12px; font-size: 0.9rem; }
+.swing-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
