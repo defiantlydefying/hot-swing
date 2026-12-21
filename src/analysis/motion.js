@@ -13,8 +13,8 @@ const MIN_SWING_FRACTION = 0.5
 // Real-time seconds that must separate two swings.
 const MIN_SECONDS_BETWEEN_SWINGS = 0.8
 // Real-time seconds before and after a swing's fastest moment that belong to it.
-const SWING_BEFORE_SECONDS = 0.8
-const SWING_AFTER_SECONDS = 0.6
+export const SWING_BEFORE_SECONDS = 0.8
+export const SWING_AFTER_SECONDS = 0.6
 // Swing path angles (degrees) that count as topspin or slice.
 const TOPSPIN_MIN_ANGLE = 10
 const SLICE_MAX_ANGLE = -5
@@ -83,6 +83,33 @@ export function wristSpeeds(frames, handedness, fps, slowMotion = 1) {
   return { velocities, speeds }
 }
 
+// Swing discovery needs a stable motion signal, not a physical speed. A
+// monocular depth estimate can jump behind a fence even when the image wrist
+// barely moves. Use visible wrist motion relative to the shoulder, normalized
+// by torso length, to reject those depth-only bursts and camera translation.
+export function projectedArmSpeeds(frames, handedness, fps, slowMotion = 1) {
+  const { shoulder, hip, wrist } = sideJoints(handedness)
+  const raw = frames.map((frame) => {
+    if (![shoulder, hip, wrist].every((index) => isReliable(frame, index))) return null
+    const arm = frame.landmarks[wrist], top = frame.landmarks[shoulder], bottom = frame.landmarks[hip]
+    const ratio = Number.isFinite(frame.aspectRatio) ? frame.aspectRatio : 1
+    const torso = Math.hypot((top.x - bottom.x) * ratio, top.y - bottom.y)
+    if (torso < 1e-4) return null
+    return { x:(arm.x - top.x) * ratio / torso, y:(arm.y - top.y) / torso }
+  })
+  const reach = Math.max(1, Math.round(SMOOTHING_SECONDS * fps * slowMotion / 2))
+  const track = raw.map((p, i) => {
+    if (!p) return null
+    const near = raw.slice(Math.max(0, i - reach), i + reach + 1).filter(Boolean)
+    return { x:near.reduce((sum, q) => sum + q.x, 0) / near.length,
+      y:near.reduce((sum, q) => sum + q.y, 0) / near.length }
+  })
+  return track.map((p, i) => {
+    const a = track[i - 1], b = track[i + 1]
+    return p && a && b ? Math.hypot(b.x - a.x, b.y - a.y) * fps * slowMotion / 2 : null
+  })
+}
+
 /**
  * Finds each separate swing in the clip, so a clip with several shots can be
  * looked at one swing at a time. A swing is a burst of wrist speed at least
@@ -91,15 +118,22 @@ export function wristSpeeds(frames, handedness, fps, slowMotion = 1) {
  * Returns [{ peakIndex, startIndex, endIndex }] in the order they happen.
  */
 export function findSwings(frames, handedness, fps, slowMotion = 1) {
-  const { speeds } = wristSpeeds(frames, handedness, fps, slowMotion)
-  // Steady the speed curve a little so one noisy frame does not count as a swing.
+  const imageSpeeds = projectedArmSpeeds(frames, handedness, fps, slowMotion)
+  const speeds = imageSpeeds.filter((v) => v !== null).length >= 3
+    ? imageSpeeds : wristSpeeds(frames, handedness, fps, slowMotion).speeds
+  // A short real-time median rejects isolated pose glitches while preserving
+  // sustained stroke motion. Discovery and displayed mph are separate signals.
+  const reach = Math.max(1, Math.round(0.05 * fps * slowMotion))
   const smooth = speeds.map((s, i) => {
-    const near = speeds.slice(Math.max(0, i - 1), i + 2).filter((v) => v !== null)
-    return s === null || near.length === 0 ? null : near.reduce((a, b) => a + b, 0) / near.length
+    const near = speeds.slice(Math.max(0, i - reach), i + reach + 1).filter((v) => v !== null).sort((a,b) => a-b)
+    return s === null || near.length === 0 ? null : near[Math.floor(near.length / 2)]
   })
   const known = smooth.filter((v) => v !== null)
   if (known.length === 0) return []
   const fastest = Math.max(...known)
+  // A motionless wrist has no swing, even though zero meets a relative
+  // threshold of half of zero. Ignore floating-point noise as well.
+  if (fastest <= 1e-6) return []
 
   // Video frames per real-time second (slow motion stretches a swing over more frames).
   const framesPerSecond = fps * slowMotion
@@ -108,7 +142,8 @@ export function findSwings(frames, handedness, fps, slowMotion = 1) {
   // Take the fastest remaining moment, skip anything too close to it, repeat.
   const order = smooth
     .map((v, i) => ({ v, i }))
-    .filter((p) => p.v !== null && p.v >= fastest * MIN_SWING_FRACTION)
+    .filter((p) => p.v !== null && p.v >= fastest * MIN_SWING_FRACTION &&
+      p.v >= (smooth[p.i - 1] ?? -Infinity) && p.v >= (smooth[p.i + 1] ?? -Infinity))
     .sort((a, b) => b.v - a.v)
   const peaks = []
   for (const p of order) {
