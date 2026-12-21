@@ -9,25 +9,27 @@ const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/was
 // (Apache 2.0). "lite" was tested too: barely faster, and it lost the legs.
 const MODEL_URL = '/models/pose_landmarker_full.task'
 
-let landmarkerPromise = null
+const landmarkers = new Map()
 
-async function create(delegate) {
+async function create(delegate, runningMode) {
   const fileset = await FilesetResolver.forVisionTasks(WASM_URL)
   return PoseLandmarker.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL_URL, delegate },
-    runningMode: 'VIDEO',
+    runningMode,
     numPoses: 1,
   })
 }
 
-// Loads the model once and reuses it. Tries the GPU first and falls back
-// to the CPU on devices where the GPU delegate is not available.
-export function getPoseLandmarker() {
-  if (!landmarkerPromise) {
-    landmarkerPromise = create('GPU').catch(() => create('CPU'))
-    landmarkerPromise.catch(() => {
-      landmarkerPromise = null
+// Cache one instance per mode. VIDEO is warmed when the page opens; IMAGE is
+// loaded only for player acquisition so tile searches do not disturb temporal
+// tracking. Both try the GPU first and fall back to the CPU.
+export function getPoseLandmarker(runningMode = 'VIDEO') {
+  if (!landmarkers.has(runningMode)) {
+    const promise = create('GPU', runningMode).catch(() => create('CPU', runningMode))
+    landmarkers.set(runningMode, promise)
+    promise.catch(() => {
+      landmarkers.delete(runningMode)
     })
   }
-  return landmarkerPromise
+  return landmarkers.get(runningMode)
 }
