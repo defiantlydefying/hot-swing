@@ -4,10 +4,9 @@ export default function App() {
   return (
     <main>
       <header>
-        <h1>Hot Swing</h1>
+        <div className="brand-line"><h1>Hot Swing</h1><span className="build-label">Tennis / motion analysis</span></div>
         <p className="muted">
-          Film one swing from the side with your whole body in frame, then analyze it.
-          The video stays on your device.
+          See your swing in motion. Your video stays on your device.
         </p>
       </header>
       <SwingAnalyzer />
