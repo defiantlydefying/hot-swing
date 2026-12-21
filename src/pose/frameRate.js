@@ -1,3 +1,5 @@
+import { loadHiddenVideo } from './hiddenVideo'
+
 const COMMON_RATES = [24, 25, 30, 48, 50, 60, 120, 240]
 const FALLBACK_FPS = 30
 const SAMPLES = 12
@@ -48,4 +50,20 @@ export async function detectFrameRate(video) {
   const oneFrame = gaps[Math.floor(gaps.length / 4)]
   const fps = 1 / oneFrame
   return COMMON_RATES.reduce((best, r) => (Math.abs(r - fps) < Math.abs(best - fps) ? r : best))
+}
+
+/**
+ * Measures the frame rate of the video at `url` using a hidden copy of it,
+ * so it can run in the background while the visible video is in use.
+ */
+export async function detectFrameRateOfUrl(url) {
+  let hidden = null
+  try {
+    hidden = await loadHiddenVideo(url)
+    return await detectFrameRate(hidden.video)
+  } catch {
+    return FALLBACK_FPS
+  } finally {
+    hidden?.dispose()
+  }
 }

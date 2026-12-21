@@ -3,10 +3,11 @@ import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 // Keep this version in sync with @mediapipe/tasks-vision in package.json.
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm'
 
-// "full" is a good balance of speed and accuracy. Swap "full" for "heavy"
-// (more accurate, slower) or "lite" (faster, less accurate) to compare.
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task'
+// "full" is a good balance of speed and accuracy. The file is served from
+// this site (public/models) so browsers keep it between visits. It comes from
+// https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
+// (Apache 2.0). "lite" was tested too: barely faster, and it lost the legs.
+const MODEL_URL = '/models/pose_landmarker_full.task'
 
 let landmarkerPromise = null
 
