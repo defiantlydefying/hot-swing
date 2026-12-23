@@ -1,17 +1,22 @@
 export const REPLAY_START_SWINGS = 4
 const MAX_REFILL_SWINGS = 8
 export const EMPTY_REPLAY = {
-  mode: 'locked', ready: false, wantsPlay: false, position: 0, duration: 0, count: 0,
+  mode: 'locked', ready: false, wantsPlay: false, position: 0, duration: 0, playable: 0, count: 0,
   buffered: 0, bufferTarget: REPLAY_START_SWINGS,
 }
 // Browsers round media timestamps. Re-seeking to an unrepresentable floating
 // point time every animation frame can prevent the decoder from ever settling.
 const TIME_EPSILON = 0.002
 
-// A playlist of completed swing windows. The visible canvas is only painted
-// inside these windows; the source video never exposes unprocessed playback.
+// Plays the analyzed clip in real time, idle moments between swings
+// included, which gives analysis more time to stay ahead of the replay.
+// Playback stops at the frontier: the end of the last finished swing, since
+// the gap after it may still hold a swing being analyzed. Once analysis is
+// complete, it plays to the end of the analyzed range.
 export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = () => {} } = {}) {
   let windows = []
+  // The analyzed range of the clip, { start, end } in seconds, if known.
+  let timeline = null
   let complete = false
   let analyzing = false
   let started = false
@@ -26,18 +31,20 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
   let lastEmit = 0
   const ready = () => windows.length > 0 && (started || complete || windows.length >= REPLAY_START_SWINGS)
   const remaining = () => windows.filter((item) => item.end > video.currentTime + 0.001)
-  const duration = () => windows.reduce((sum, item) => sum + item.end - item.start, 0)
+  const first = () => timeline?.start ?? windows[0]?.start ?? 0
+  // How far the replay may play right now.
+  const frontier = () =>
+    complete ? Math.max(timeline?.end ?? 0, windows.at(-1)?.end ?? first()) : (windows.at(-1)?.end ?? first())
+  const duration = () => Math.max(timeline?.end ?? 0, frontier()) - first()
 
   function emit(force = false) {
     if (disposed) return
-    let position = 0
-    for (const item of windows) {
-      position += Math.max(0, Math.min(item.end - item.start, video.currentTime - item.start))
-    }
+    const position = Math.max(0, Math.min(video.currentTime, frontier()) - first())
     const mode = !ready() ? (analyzing ? 'preparing' : 'locked')
       : buffering ? 'buffering' : wantsPlay ? 'playing'
-        : video.currentTime >= windows.at(-1).end ? 'ended' : 'paused'
-    const state = { mode, ready: ready(), wantsPlay, position, duration: duration(), count: windows.length,
+        : complete && video.currentTime >= frontier() - 0.001 ? 'ended' : 'paused'
+    const state = { mode, ready: ready(), wantsPlay, position, duration: duration(),
+      playable: frontier() - first(), count: windows.length,
       buffered: started ? remaining().length : windows.length,
       bufferTarget: started ? refillTarget : REPLAY_START_SWINGS }
     const now = performance.now()
@@ -70,8 +77,8 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     buffering = !complete
     if (complete) wantsPlay = false
     video.pause()
-    const end = windows.at(-1)?.end
-    if (end !== undefined && Math.abs(video.currentTime - end) > TIME_EPSILON) video.currentTime = end
+    const end = frontier()
+    if (Math.abs(video.currentTime - end) > TIME_EPSILON) video.currentTime = end
     emit(true)
   }
 
@@ -79,11 +86,10 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     if (disposed || !wantsPlay) return
     if (!ready()) { video.pause(); return }
     const time = video.currentTime
-    const index = windows.findIndex((item) => time < item.end - 0.001)
-    if (index === -1) { hold(); return }
-    const window = windows[index]
-    select(index)
-    if (time < window.start - TIME_EPSILON) video.currentTime = window.start
+    if (time >= frontier() - 0.001) { hold(); return }
+    // Between swings nothing is selected anew; the last swing stays chosen.
+    const index = windows.findIndex((item) => time >= item.start - TIME_EPSILON && time < item.end - 0.001)
+    if (index !== -1) select(index)
     emit()
   }
 
@@ -93,7 +99,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     autoStart = false
     wantsPlay = true
     buffering = false
-    if (video.currentTime >= windows.at(-1).end - 0.001) video.currentTime = windows[0].start
+    if (video.currentTime >= frontier() - 0.001) video.currentTime = first()
     tick()
     startVideo()
     emit(true)
@@ -112,6 +118,9 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     if (disposed) return
     analyzing = Boolean(options.analyzing)
     complete = Boolean(options.complete)
+    const range = options.range
+    timeline = range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end > range.start
+      ? { start: range.start, end: range.end } : null
     windows = swings.flatMap((swing, swingIndex) => {
       const frames = swing.frames
       if (!frames?.length || !frames.some((frame) => frame.landmarks && frame.worldLandmarks)) return []
@@ -120,17 +129,15 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
       return Number.isFinite(start) && Number.isFinite(end) && end > start ? [{ start, end, swingIndex }] : []
     })
     if (!started && autoStart && ready()) {
-      video.currentTime = windows[0].start
+      video.currentTime = first()
       play()
     } else if (buffering && wantsPlay) {
       // A user pause clears wantsPlay, so later results cannot restart it.
-      const next = windows.findIndex((item) => item.end > video.currentTime + 0.001)
-      if (next !== -1 && (complete || remaining().length >= refillTarget)) {
+      if (frontier() > video.currentTime + 0.001 && (complete || remaining().length >= refillTarget)) {
         buffering = false
         // Repeated underruns indicate analysis is slower than replay. Build a
         // larger cushion next time instead of stopping after every new swing.
         refillTarget = Math.min(MAX_REFILL_SWINGS, refillTarget + 2)
-        video.currentTime = Math.max(video.currentTime, windows[next].start)
         tick()
         startVideo()
       } else if (complete) hold()
@@ -142,42 +149,31 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     emit(true)
   }
 
+  // Seek to a position on the replay timeline, in seconds from its start.
+  // Positions past the frontier are not analyzed yet, so they clamp to it.
   function seek(seconds, shouldPause = false) {
     if (!ready()) return
     if (shouldPause) pause()
-    let remaining = Math.max(0, Math.min(duration(), seconds))
-    for (let i = 0; i < windows.length; i++) {
-      const item = windows[i]
-      const length = item.end - item.start
-      if (remaining < length || i === windows.length - 1) {
-        video.currentTime = item.start + Math.min(remaining, length)
-        buffering = false
-        select(i)
-        tick()
-        if (wantsPlay && !buffering && video.paused) startVideo()
-        emit(true)
-        return
-      }
-      remaining -= length
-    }
+    const time = first() + Math.max(0, Math.min(frontier() - first(), seconds))
+    video.currentTime = time
+    buffering = false
+    const index = windows.findIndex((item) => time >= item.start - TIME_EPSILON && time <= item.end)
+    if (index !== -1) select(index)
+    tick()
+    if (wantsPlay && !buffering && video.paused) startVideo()
+    emit(true)
   }
 
+  // Seek to a time in the source video.
   function seekSource(time) {
     if (!ready()) return
-    let before = 0
-    for (const item of windows) {
-      if (time <= item.end) {
-        seek(before + Math.max(0, time - item.start), true)
-        return
-      }
-      before += item.end - item.start
-    }
-    seek(duration(), true)
+    seek(time - first(), true)
   }
 
   function reset() {
     generation++
     windows = []
+    timeline = null
     complete = false
     analyzing = false
     started = false

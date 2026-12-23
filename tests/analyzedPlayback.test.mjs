@@ -86,12 +86,14 @@ test('one-swing clips start automatically when analysis finishes', () => {
   assert.equal(app.state.ready, true)
 })
 
-test('idle gaps are skipped and playback stops at the analyzed frontier', () => {
+test('idle gaps play in real time and playback stops at the analyzed frontier', () => {
   const app = setup()
   app.player.update(initialFour, { analyzing: true })
-  app.video.advance(2)
-  assert.equal(app.video.currentTime, 4)
+  app.video.advance(2.5)
+  assert.equal(app.video.currentTime, 2.5)
   assert.equal(app.video.paused, false)
+  assert.equal(app.selected.at(-1), 0)
+  app.video.advance(4.5)
   assert.equal(app.selected.at(-1), 1)
   app.video.advance(13.2)
   assert.equal(app.video.currentTime, 13)
@@ -109,7 +111,8 @@ test('refill waits for four new swings instead of resuming after just one', () =
   assert.equal(app.state.mode, 'buffering')
   assert.equal(app.state.buffered, 1)
   app.player.update([...initialFour, ...nextFour], { analyzing: true })
-  assert.equal(app.video.currentTime, 16)
+  // Resumes where it stopped; the gap before the next swing plays normally.
+  assert.equal(app.video.currentTime, 13)
   assert.equal(app.video.paused, false)
   assert.equal(app.state.mode, 'playing')
 })
@@ -137,16 +140,38 @@ test('the completed replay ends at the last annotated frame and can restart', ()
   assert.equal(app.video.paused, false)
 })
 
-test('the replay scrubber maps only to completed windows and clamps future seeks', () => {
+test('the replay scrubber follows the real timeline and clamps future seeks', () => {
   const app = setup()
   app.player.update([first, second], { complete: true })
   app.player.seek(1.5, true)
-  assert.equal(app.video.currentTime, 4.5)
+  assert.equal(app.video.currentTime, 2.5)
   assert.equal(app.video.paused, true)
   app.player.seek(100, true)
   assert.equal(app.video.currentTime, 5)
   app.player.seekSource(3)
-  assert.equal(app.video.currentTime, 4)
+  assert.equal(app.video.currentTime, 3)
+})
+
+test('seeking during analysis cannot pass the last finished swing', () => {
+  const app = setup()
+  app.player.update(initialFour, { analyzing: true, range: { start: 0, end: 30 } })
+  assert.equal(app.state.duration, 30)
+  assert.equal(app.state.playable, 13)
+  app.player.seek(20, true)
+  assert.equal(app.video.currentTime, 13)
+})
+
+test('a finished analysis plays the whole range, including the gaps around swings', () => {
+  const app = setup()
+  app.player.update([first, second], { complete: true, range: { start: 0, end: 10 } })
+  assert.equal(app.video.currentTime, 0)
+  assert.equal(app.video.paused, false)
+  app.video.advance(7)
+  assert.equal(app.video.paused, false)
+  assert.equal(app.state.mode, 'playing')
+  app.video.advance(10.4)
+  assert.equal(app.video.currentTime, 10)
+  assert.equal(app.state.mode, 'ended')
 })
 
 test('seeking backward out of buffering resumes a requested replay', () => {
@@ -211,7 +236,7 @@ test('a completed analysis releases a partial refill instead of waiting forever'
   app.player.update([...initialFour, fifth], { analyzing: true })
   assert.equal(app.video.paused, true)
   app.player.update([...initialFour, fifth], { complete: true })
-  assert.equal(app.video.currentTime, 16)
+  assert.equal(app.video.currentTime, 13)
   assert.equal(app.video.paused, false)
 })
 
