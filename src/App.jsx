@@ -1,15 +1,14 @@
-import SwingAnalyzer from './components/SwingAnalyzer'
+import Landing from './Landing'
+import AppShell from './social/AppShell'
+import { SocialProvider } from './social/store'
+import { useRoute } from './router'
 
 export default function App() {
+  const route = useRoute()
+  // The social state lives above both areas, so it survives switching between them.
   return (
-    <main>
-      <header>
-        <div className="brand-line"><h1>Hot Swing</h1><span className="build-label">Tennis / motion analysis</span></div>
-        <p className="muted">
-          See your swing in motion. Your video stays on your device.
-        </p>
-      </header>
-      <SwingAnalyzer />
-    </main>
+    <SocialProvider>
+      {route.area === 'app' ? <AppShell page={route.page} id={route.id} /> : <Landing />}
+    </SocialProvider>
   )
 }
