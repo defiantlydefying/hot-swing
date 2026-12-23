@@ -1,0 +1,119 @@
+import { appLink } from '../../router'
+import { BADGES, ME } from '../demoData'
+import { tierFor } from '../elo'
+import { useSocial } from '../store'
+import { Avatar, Icon, PoseThumb, TierBadge } from '../ui'
+
+export default function Profile({ id }) {
+  const { player, posts, duels, nudge, nudged } = useSocial()
+  const p = player(id ?? ME) ?? player(ME)
+  const isMe = p.id === ME
+  const tier = tierFor(p.elo)
+  const swings = posts.filter((post) => post.type === 'swing' && post.playerId === p.id)
+  const record = duels.filter((d) => d.status === 'done' && (d.challenger === p.id || d.opponent === p.id))
+  return (
+    <div className="page profile-page">
+      <section className="card profile-head brackets">
+        <Avatar player={p} size={88} ring />
+        <div className="grow">
+          <h1>{p.name}</h1>
+          <div className="profile-chips">
+            <TierBadge elo={p.elo} />
+            <span className="chip mono">
+              <Icon name="bolt" size={14} /> {p.streak}-week streak
+            </span>
+            <span className="chip mono">
+              {p.wins}–{p.losses} duels
+            </span>
+          </div>
+          <div className="tier-progress">
+            <div className="progress-track">
+              <span style={{ width: `${tier.progress * 100}%` }} />
+            </div>
+            <p className="mono tiny">
+              {tier.next ? `${tier.next.min - p.elo} ELO to ${tier.next.name}` : 'Top tier reached'}
+            </p>
+          </div>
+        </div>
+        {!isMe && (
+          <div className="profile-actions">
+            <a className="button" href={appLink('duels', p.id)}>
+              <Icon name="duel" size={16} /> Challenge
+            </a>
+            <button type="button" className="secondary" disabled={Boolean(nudged[p.id])} onClick={() => nudge(p.id)}>
+              <Icon name="bell" size={16} /> {nudged[p.id] ? 'Nudged' : 'Nudge'}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div className="profile-stats">
+        <div className="card big-stat">
+          <span className="mono tiny">best style</span>
+          <strong>{p.bestScore}</strong>
+        </div>
+        <div className="card big-stat">
+          <span className="mono tiny">top racket speed</span>
+          <strong>
+            {p.topSpeed}
+            <small>mph</small>
+          </strong>
+        </div>
+        <div className="card big-stat">
+          <span className="mono tiny">rating</span>
+          <strong>{p.elo}</strong>
+        </div>
+      </div>
+
+      <h2 className="section-label mono">badges · {p.badges.length}</h2>
+      <div className="badge-grid">
+        {Object.entries(BADGES).map(([key, badge]) => {
+          const earned = p.badges.includes(key)
+          return (
+            <div key={key} className={`badge ${earned ? 'earned' : ''}`} title={badge.text}>
+              <span className="badge-hex" aria-hidden="true">
+                <Icon name={key.startsWith('streak') ? 'bolt' : key === 'giant-killer' ? 'duel' : 'spark'} size={20} />
+              </span>
+              <strong className="small">{badge.name}</strong>
+              <span className="muted tiny">{earned ? badge.text : 'Locked'}</span>
+            </div>
+          )
+        })}
+      </div>
+
+      <h2 className="section-label mono">recent swings</h2>
+      {swings.length === 0 && <p className="muted small">No posted swings yet.</p>}
+      <div className="swing-grid">
+        {swings.map((s) => (
+          <div key={s.id} className="card swing-tile">
+            <PoseThumb pose={s.pose} />
+            <div className="swing-tile-foot">
+              <strong className="mono">{s.score ?? '–'}</strong>
+              <span className="muted tiny">{s.ago}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="section-label mono">duel history · {record.length}</h2>
+      {record.length === 0 && <p className="muted small">No finished duels yet.</p>}
+      {record.map((d) => {
+        const mine = d.challenger === p.id
+        const rival = player(mine ? d.opponent : d.challenger)
+        const delta = mine ? d.elo.a : d.elo.b
+        return (
+          <a key={d.id} className="card history-row" href={appLink('duels')}>
+            <span className={`result-tag mono ${delta >= 0 ? 'win' : 'loss'}`}>{delta >= 0 ? 'W' : 'L'}</span>
+            <span className="grow small">
+              vs <strong>{rival.name}</strong> · {d.ago}
+            </span>
+            <span className={`elo-delta mono ${delta >= 0 ? 'up' : 'down'}`}>
+              {delta > 0 ? '+' : ''}
+              {delta}
+            </span>
+          </a>
+        )
+      })}
+    </div>
+  )
+}
