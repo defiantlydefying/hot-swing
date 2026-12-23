@@ -15,6 +15,10 @@ const MIN_SECONDS_BETWEEN_SWINGS = 0.8
 // Real-time seconds before and after a swing's fastest moment that belong to it.
 export const SWING_BEFORE_SECONDS = 0.8
 export const SWING_AFTER_SECONDS = 0.6
+// Contact candidates are hand-speed peaks at least this share of the swing's
+// fastest, and the stroke's sweep is measured over this long each side.
+const CONTACT_MIN_FRACTION = 0.6
+const SWEEP_SECONDS = 0.12
 // Swing path angles (degrees) that count as topspin or slice.
 const TOPSPIN_MIN_ANGLE = 10
 const SLICE_MAX_ANGLE = -5
@@ -71,6 +75,26 @@ function peakBetweenFrames(speeds, i) {
   const curve = a - 2 * b + c
   if (curve >= 0) return b
   return b - ((a - c) * (a - c)) / (8 * curve)
+}
+
+// The hitting hand's image position in torso lengths (so it does not depend
+// on how far away the player is), or null where it is not reliable.
+function imageHandTrack(frames, handedness) {
+  const { shoulder, hip, wrist } = sideJoints(handedness)
+  return frames.map((f) => {
+    if (![shoulder, hip, wrist].every((p) => isReliable(f, p))) return null
+    const ratio = Number.isFinite(f.aspectRatio) ? f.aspectRatio : 1
+    const top = f.landmarks[shoulder], bottom = f.landmarks[hip], hand = f.landmarks[wrist]
+    const torso = Math.hypot((top.x - bottom.x) * ratio, top.y - bottom.y)
+    return torso < 1e-4 ? null : { x: (hand.x * ratio) / torso, y: hand.y / torso }
+  })
+}
+
+// The tracked point nearest to `target`, searching from `target` toward `toward`.
+function nearestTracked(track, target, toward) {
+  const step = toward > target ? 1 : -1
+  for (let i = target; i !== toward; i += step) if (track[i]) return track[i]
+  return null
 }
 
 /**
@@ -192,10 +216,25 @@ export function swingMotion(frames, handedness, fps, options = {}) {
   const first = options.swing?.startIndex ?? 0
   const last = options.swing?.endIndex ?? frames.length - 1
 
+  // The stroke is the hand's longest sweep in one direction. A recovery move
+  // or a tracking glitch can be just as fast but goes a short way, and the
+  // take-back's racket drop moves down rather than through. So among the
+  // fast moments, take the one with the biggest sweep around it, measured in
+  // the image (more accurate than the model's depth).
+  const fastest = Math.max(...speeds.slice(first, last + 1).filter((v) => v !== null), -Infinity)
+  if (!Number.isFinite(fastest)) return null
+  const sweepReach = Math.max(1, Math.round(SWEEP_SECONDS * fps * slowMotion))
+  const image = imageHandTrack(frames, handedness)
   let fastestIndex = -1
+  let bestSweep = -Infinity
   for (let i = first; i <= last; i++) {
-    const s = speeds[i]
-    if (s !== null && (fastestIndex === -1 || s > speeds[fastestIndex])) fastestIndex = i
+    const v = speeds[i]
+    if (v === null || v < fastest * CONTACT_MIN_FRACTION) continue
+    if (!(v >= (speeds[i - 1] ?? -Infinity) && v >= (speeds[i + 1] ?? -Infinity))) continue
+    const a = image[Math.max(first, i - sweepReach)] ?? nearestTracked(image, i - sweepReach, i)
+    const b = image[Math.min(last, i + sweepReach)] ?? nearestTracked(image, i + sweepReach, i)
+    const sweep = a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0
+    if (sweep > bestSweep) { bestSweep = sweep; fastestIndex = i }
   }
   if (fastestIndex === -1) return null
 
@@ -206,7 +245,7 @@ export function swingMotion(frames, handedness, fps, options = {}) {
   const contactIndex = manual ? options.contactIndex : fastestIndex
 
   // Average the wrist's direction over a short time around contact.
-  const reach = Math.max(1, Math.round(PATH_WINDOW_SECONDS * fps))
+  const reach = Math.max(1, Math.round(PATH_WINDOW_SECONDS * fps * slowMotion))
   const around = velocities
     .slice(Math.max(0, contactIndex - reach), contactIndex + reach + 1)
     .filter(Boolean)

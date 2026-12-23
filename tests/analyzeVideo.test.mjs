@@ -35,6 +35,7 @@ const server = await createServer({
 const { analyzeVideo } = await server.ssrLoadModule('/src/pose/analyzeVideo.js')
 const { styleScore, swingSummary } = await server.ssrLoadModule('/src/analysis/scoring.js')
 const { findSwings } = await server.ssrLoadModule('/src/analysis/motion.js')
+const { swingTechnique } = await server.ssrLoadModule('/src/analysis/technique.js')
 const { swingPhase, drawArcadeOverlay } = await server.ssrLoadModule('/src/components/arcadeOverlay.js')
 const { motionTrail } = await server.ssrLoadModule('/src/components/motionTrail.js')
 const originalDocument = globalThis.document
@@ -154,46 +155,74 @@ test('full-frame analysis still works if the optional automatic locator cannot l
 
 const trackedSwing = {
   swing: { startIndex: 0, endIndex: 59 },
-  motion: { contactTime: 1 },
+  motion: { contactTime: 1, pathAngle: 25 },
   playerCoverage: 1,
   armCoverage: 1,
-  metricCoverage: { knee: 1, rotation: 1, finish: 1 },
-  lowestKneeAngle: 145,
-  maxSeparation: 30,
-  finishHeight: 0.4,
+  metricCoverage: { turn: 1, legs: 1, path: 1, contact: 1 },
+  technique: { turnSpeed: 600, legDrive: 300, contactFront: 0.3 },
 }
 
 test('game points stay bounded and the total matches the visible breakdown', () => {
-  for (const values of [
-    { lowestKneeAngle: 180, maxSeparation: 0, finishHeight: -1 },
+  for (const patch of [
+    { technique: { turnSpeed: 0, legDrive: 0, contactFront: -1 }, motion: { contactTime: 1, pathAngle: -60 } },
     {},
-    { lowestKneeAngle: 90, maxSeparation: 120, finishHeight: 2 },
+    { technique: { turnSpeed: 3000, legDrive: 2000, contactFront: 3 }, motion: { contactTime: 1, pathAngle: 90 } },
   ]) {
-    const score = styleScore({ ...trackedSwing, ...values })
+    const score = styleScore({ ...trackedSwing, ...patch })
     assert.ok(score.total >= 0 && score.total <= 100)
     assert.equal(score.total, score.parts.reduce((sum, part) => sum + part.points, 0))
     assert.equal(score.reason, null)
   }
 })
 
-test('missing and non-finite measurements withhold the total instead of penalizing the player', () => {
+test('the swing path earns full points in the topspin range and less when flat or too steep', () => {
+  const pathPoints = (pathAngle) =>
+    styleScore({ ...trackedSwing, motion: { contactTime: 1, pathAngle } }).parts.find((p) => p.id === 'path').points
+  assert.equal(pathPoints(25), 25)
+  assert.ok(pathPoints(5) < 25 && pathPoints(5) > 0)
+  assert.equal(pathPoints(-20), 0)
+  assert.ok(pathPoints(55) < 25)
+})
+
+test('a part that could not be measured is left out, not counted as zero', () => {
   assert.equal(styleScore(null), null)
-  for (const key of ['lowestKneeAngle', 'maxSeparation', 'finishHeight']) {
+  const full = styleScore(trackedSwing)
+  for (const key of ['turnSpeed', 'legDrive', 'contactFront']) {
     for (const missing of [null, undefined, NaN, Infinity]) {
-      const score = styleScore({ ...trackedSwing, [key]: missing })
-      assert.equal(score.total, null)
-      assert.equal(score.parts.filter((part) => part.points === null).length, 1)
-      assert.ok(score.reason)
+      const score = styleScore({ ...trackedSwing, technique: { ...trackedSwing.technique, [key]: missing } })
+      const gone = score.parts.filter((part) => part.points === null)
+      assert.equal(gone.length, 1)
+      const rest = score.parts.filter((part) => part.points !== null)
+      const expected = Math.round(rest.reduce((s, p) => s + p.points, 0) / rest.reduce((s, p) => s + p.max, 0) * 100)
+      assert.equal(score.total, expected)
+      assert.equal(score.confidence, 'low')
+      assert.deepEqual(score.missing, [gone[0].label])
+      assert.ok(score.note)
     }
+  }
+  assert.equal(full.note, null)
+})
+
+test('one part out of view still scores, as rough', () => {
+  for (const metricCoverage of [{ turn: 0.4, legs: 1, path: 1, contact: 1 }, { turn: 1, legs: 0, path: 1, contact: 1 }]) {
+    const score = styleScore({ ...trackedSwing, metricCoverage })
+    assert.ok(Number.isFinite(score.total))
+    assert.equal(score.confidence, 'low')
+    assert.equal(score.missing.length, 1)
   }
 })
 
-test('poor body or metric coverage, absent swings and missing finishes cannot earn a total', () => {
+test('with most parts out of view there is no score', () => {
+  const score = styleScore({ ...trackedSwing, technique: { ...trackedSwing.technique, turnSpeed: null, legDrive: null } })
+  assert.equal(score.total, null)
+  assert.ok(score.reason)
+})
+
+test('poor body or metric coverage and absent swings cannot earn a total', () => {
   for (const patch of [
     { playerCoverage: 0.4 },
     { armCoverage: 0.4 },
-    { metricCoverage: { knee: 0.4, rotation: 1, finish: 1 } },
-    { metricCoverage: { knee: 1, rotation: 1, finish: 0 } },
+    { metricCoverage: { turn: 0.4, legs: 0.2, path: 1, contact: 1 } },
     { swing: null },
     { motion: null },
   ]) {
@@ -203,25 +232,17 @@ test('poor body or metric coverage, absent swings and missing finishes cannot ea
   }
 })
 
-test('moving contact to the last swing frame withholds finish points', () => {
-  const frames = Array.from({ length: 60 }, (_, i) => {
-    const worldLandmarks = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 1 }))
-    worldLandmarks[24] = { x: 0, y: 0.5, z: 0, visibility: 1 }
-    worldLandmarks[16] = { x: Math.sin(i / 6) * 0.3, y: -0.2, z: 0, visibility: 1 }
-    return {
-      time: i / 30,
-      landmarks: worldLandmarks.map(() => ({ x: 0.5, y: 0.5 })),
-      worldLandmarks,
-    }
-  })
-  const automatic = swingSummary(frames, 'right', 30)
-  assert.ok(automatic.motion)
-  assert.ok(automatic.metricCoverage.finish > 0)
-  const manual = swingSummary(frames, 'right', 30, { contactIndex: automatic.swing.endIndex })
-  assert.equal(manual.motion.contactIsManual, true)
-  assert.equal(manual.finishHeight, null)
-  assert.equal(manual.metricCoverage.finish, 0)
-  assert.equal(styleScore(manual).total, null)
+test('patchy but usable tracking still scores, marked as rough', () => {
+  assert.equal(styleScore(trackedSwing).confidence, 'high')
+  for (const patch of [
+    { armCoverage: 0.6 },
+    { playerCoverage: 0.55 },
+    { metricCoverage: { turn: 1, legs: 0.6, path: 1, contact: 1 } },
+  ]) {
+    const score = styleScore({ ...trackedSwing, ...patch })
+    assert.ok(Number.isFinite(score.total))
+    assert.equal(score.confidence, 'low')
+  }
 })
 
 test('a motionless tracked player does not count as a swing', () => {
@@ -275,4 +296,66 @@ test('HUD readouts keep their positions and values as the tracked body moves', (
     return text.filter(([value]) => value !== 'LOAD UP' && value !== 'FOLLOW THROUGH')
   }
   assert.deepEqual(render(0.3, 0.5, 132), render(0.7, 1.5, 170))
+})
+
+// A synthetic right-handed player at 60 fps. Over frames 30–60 the
+// shoulders turn 90° in half a second (180°/s) toward the shot, the right knee straightens
+// from 120° to 170°, and the hand moves forward from behind to ahead of the hips.
+function syntheticSwing({ handEndsAt = 0.3 } = {}) {
+  const fps = 60
+  return Array.from({ length: 90 }, (_, i) => {
+    const p = Math.min(1, Math.max(0, (i - 30) / 30))
+    const w = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 1 }))
+    const turn = (p * Math.PI) / 2
+    w[11] = { x: -0.2 * Math.cos(turn), y: -0.5, z: -0.2 * Math.sin(turn), visibility: 1 }
+    w[12] = { x: 0.2 * Math.cos(turn), y: -0.5, z: 0.2 * Math.sin(turn), visibility: 1 }
+    w[23] = { x: -0.15, y: 0, z: 0, visibility: 1 }
+    w[24] = { x: 0.15, y: 0, z: 0, visibility: 1 }
+    const knee = ((120 + 50 * p) * Math.PI) / 180
+    for (const [hip, k, ankle, x] of [[23, 25, 27, -0.15], [24, 26, 28, 0.15]]) {
+      w[hip] = { x, y: 0, z: 0, visibility: 1 }
+      w[k] = { x, y: 0.45, z: 0, visibility: 1 }
+      // The right leg straightens; the left stays bent.
+      const a = hip === 24 ? knee : (120 * Math.PI) / 180
+      w[ankle] = { x, y: 0.45 - 0.45 * Math.cos(a), z: 0.45 * Math.sin(a), visibility: 1 }
+    }
+    w[14] = { x: 0.3, y: -0.3, z: 0, visibility: 1 }
+    w[16] = { x: 0.4, y: -0.2, z: -0.3 + (handEndsAt + 0.3) * p, visibility: 1 }
+    return { time: i / fps, landmarks: w.map(() => ({ x: 0.5, y: 0.5 })), worldLandmarks: w }
+  })
+}
+
+test('technique measures the turn speed, leg drive and contact point', () => {
+  const frames = syntheticSwing()
+  const motion = { contactIndex: 58, fastestIndex: 58 }
+  const t = swingTechnique(frames, 'right', 60, { swing: { startIndex: 0, endIndex: 89 }, motion })
+  assert.ok(Math.abs(t.turnSpeed - 180) < 20, `turn ${t.turnSpeed}`)
+  assert.ok(Math.abs(t.legDrive - 100) < 15, `legs ${t.legDrive}`)
+  // The hand is 0.3 m ahead of the hips; the torso is 0.5 m long.
+  assert.ok(t.contactFront > 0.4 && t.contactFront < 0.75, `front ${t.contactFront}`)
+  assert.ok(t.coverage.turn > 0.95)
+})
+
+test('a hand behind the hips at contact measures as behind', () => {
+  const t = swingTechnique(syntheticSwing({ handEndsAt: -0.1 }), 'right', 60, {
+    swing: { startIndex: 0, endIndex: 89 },
+    motion: { contactIndex: 58, fastestIndex: 58 },
+  })
+  assert.ok(t.contactFront < 0, `front ${t.contactFront}`)
+})
+
+test('slow motion clips report real-time speeds', () => {
+  const t = swingTechnique(syntheticSwing(), 'right', 60, {
+    swing: { startIndex: 0, endIndex: 89 },
+    motion: { contactIndex: 58, fastestIndex: 58 },
+    slowMotion: 2,
+  })
+  assert.ok(Math.abs(t.turnSpeed - 360) < 40, `turn ${t.turnSpeed}`)
+})
+
+test('a slice is scored on a downward path instead of losing its path points', () => {
+  const slice = { ...trackedSwing, motion: { ...trackedSwing.motion, pathAngle: -20, pathType: 'slice' }, stroke: { side: 'backhand', slice: true } }
+  const flatMiss = { ...trackedSwing, motion: { ...trackedSwing.motion, pathAngle: -5, pathType: 'slice' }, stroke: { side: 'backhand', slice: true } }
+  assert.equal(styleScore(slice).parts.find((p) => p.id === 'path').points, 25)
+  assert.equal(styleScore(flatMiss).parts.find((p) => p.id === 'path').points, 0)
 })

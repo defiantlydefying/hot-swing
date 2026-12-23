@@ -103,6 +103,7 @@ export async function analyzeSwings(url, fps, options) {
         videoFps,
         // Start from where the first pass last saw the player.
         startCrop: cropNear(scan, swingRange.start),
+        racket: true,
         signal,
         onProgress: (fraction) =>
           onProgress?.({ step: 'analyzing', swing: k, swings: peakTimes.length, fraction }),
@@ -125,6 +126,7 @@ async function analyzeAllAtOnce(video, fps, options) {
     range,
     videoFps,
     playerBox,
+    racket: true,
     signal,
     onFocus: () => onProgress?.({ step: 'player', fraction: 0 }),
     onProgress: (fraction) => onProgress?.({ step: 'analyzing', fraction }),

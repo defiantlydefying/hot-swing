@@ -1,4 +1,5 @@
 import { getPoseLandmarker } from './poseLandmarker'
+import { getRacketDetector } from './racketDetector'
 import { focusFromLandmarks, locatePlayer } from './playerFocus'
 
 // Analyze at most this many frames per second. Slow-motion video at 240 fps
@@ -11,6 +12,14 @@ let lastTimestampMs = 0
 
 // The crop is scaled to this size before detection.
 const CROP_SIZE = 512
+// The racket is looked for only while a hand moves at least this fast (torso
+// lengths per second of video): that covers the hitting zone, about a fifth
+// of a swing, and keeps the extra detection cheap.
+const RACKET_HAND_SPEED = 2.5
+// Wrists, shoulders and hips (MediaPipe landmark numbers), for that check.
+const WRISTS = [15, 16]
+const SHOULDERS = [11, 12]
+const HIPS = [23, 24]
 
 // Playback speed limits while reading frames, and the share of the time
 // between frames that detection may use (the rest is headroom, so frames
@@ -104,6 +113,40 @@ function detectPose(landmarker, video, crop, canvas, fps) {
   }
 }
 
+// How fast either hand moves in the image between two frames, in torso
+// lengths per second of video, or 0 if unknown.
+function handSpeed(a, b, aspect) {
+  if (!a?.landmarks || !b?.landmarks || a.time === b.time) return 0
+  const mid = (l, [i, j]) => ({ x: ((l[i].x + l[j].x) / 2) * aspect, y: (l[i].y + l[j].y) / 2 })
+  const top = mid(b.landmarks, SHOULDERS)
+  const bottom = mid(b.landmarks, HIPS)
+  const torso = Math.hypot(top.x - bottom.x, top.y - bottom.y)
+  if (torso < 1e-4) return 0
+  const moved = Math.max(...WRISTS.map((w) =>
+    Math.hypot((b.landmarks[w].x - a.landmarks[w].x) * aspect, b.landmarks[w].y - a.landmarks[w].y)))
+  return moved / torso / Math.abs(b.time - a.time)
+}
+
+/**
+ * Finds the racket in the frame the video shows now (or in the crop already
+ * drawn on `canvas`). Returns up to three boxes { x0, y0, x1, y1, score }
+ * in whole-video coordinates from 0 to 1.
+ */
+function detectRacket(detector, video, crop, canvas) {
+  const result = detector.detect(crop ? canvas : video)
+  const w = crop ? CROP_SIZE : video.videoWidth
+  const h = crop ? CROP_SIZE : video.videoHeight
+  return result.detections.map((d) => {
+    const b = d.boundingBox
+    const toVideo = (px, py) => crop
+      ? { x: (crop.x + (px / w) * crop.w) / video.videoWidth, y: (crop.y + (py / h) * crop.h) / video.videoHeight }
+      : { x: px / w, y: py / h }
+    const a = toVideo(b.originX, b.originY)
+    const c = toVideo(b.originX + b.width, b.originY + b.height)
+    return { x0: a.x, y0: a.y, x1: c.x, y1: c.y, score: d.categories[0]?.score ?? 0 }
+  })
+}
+
 /**
  * Steps through the video at `fps` frames per second and runs pose detection
  * on each frame.
@@ -131,6 +174,7 @@ function detectPose(landmarker, video, crop, canvas, fps) {
  *   onProgress: called with the share of frames done, from 0 to 1
  *   signal:     an AbortSignal; analysis stops with an AbortError when it fires
  *   maxPlaybackRate: optional playback cap for a sparse search (default: 2)
+ *   racket:     also look for the racket while a hand moves fast (default: false)
  *
  * Returns one entry per frame:
  *   { time, crop, landmarks, worldLandmarks }
@@ -139,12 +183,16 @@ function detectPose(landmarker, video, crop, canvas, fps) {
  *                 whole video), for drawing
  * worldLandmarks: the same 33 points in meters, centered on the hips, for angles
  * landmarks and worldLandmarks are null when no person was found.
+ * rackets:        with options.racket, racket boxes found in the frame (see
+ *                 detectRacket), or null where it was not looked for
  */
 export async function analyzeVideo(video, fps, options = {}) {
   const { range, playerBox, startCrop, onProgress, signal } = options
   const videoFps = options.videoFps ?? fps
   const maxPlaybackRate = options.maxPlaybackRate ?? MAX_PLAYBACK_RATE
   const landmarker = await getPoseLandmarker()
+  // The racket is optional: analysis goes on without it if the model fails.
+  let racketDetector = options.racket ? await getRacketDetector().catch(() => null) : null
   signal?.throwIfAborted()
   const start = range?.start ?? 0
   const end = Math.min(range?.end ?? video.duration, video.duration)
@@ -205,7 +253,22 @@ export async function analyzeVideo(video, fps, options = {}) {
       if (found) { crop = found; firstCrop = found; size = found.w }
     }
     const pose = detectPose(landmarker, video, crop, canvas, fps)
-    frames[i] = { time: timeOf(i), crop, aspectRatio: video.videoWidth / video.videoHeight, ...pose }
+    const aspectRatio = video.videoWidth / video.videoHeight
+    frames[i] = { time: timeOf(i), crop, aspectRatio, ...pose, rackets: null }
+    if (racketDetector && pose.landmarks) {
+      // Compare with the nearest frame already done on either side.
+      let near = null
+      for (let d = 1; d <= 2 && !near; d++) near = frames[i - d]?.landmarks ? frames[i - d] : frames[i + d]?.landmarks ? frames[i + d] : null
+      if (handSpeed(near, frames[i], aspectRatio) >= RACKET_HAND_SPEED) {
+        try {
+          frames[i].rackets = detectRacket(racketDetector, video, crop, canvas)
+        } catch (err) {
+          // Racket speed is extra: carry on without it (hand speed is shown).
+          console.warn('Racket detection stopped:', err)
+          racketDetector = null
+        }
+      }
+    }
     missedFrames = pose.landmarks ? 0 : missedFrames + 1
     if (automatic && !firstCrop && pose.landmarks) {
       firstCrop = focusFromLandmarks(pose.landmarks, video.videoWidth, video.videoHeight)

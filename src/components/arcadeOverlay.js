@@ -13,7 +13,7 @@ export function swingPhase(time, motion, slowMotion = 1) {
   return offset < 0 ? 'LOAD UP' : 'FOLLOW THROUGH'
 }
 
-export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, score, slowMotion, swingNumber, scale = 1, reducedMotion = false }) {
+export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, score, slowMotion, swingNumber, racketTip = null, scale = 1, reducedMotion = false }) {
   if (!frame) return
   const { width, height } = ctx.canvas
   const j = sideJoints(handedness)
@@ -44,8 +44,7 @@ export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, sco
   const left = px(14)
   const top = px(14)
   const panelWidth = px(compact ? 96 : 142)
-  const hasScore = Number.isFinite(score?.total)
-  const panelHeight = px(compact ? (hasScore ? 93 : 72) : (hasScore ? 133 : 99))
+  const panelHeight = px(compact ? 72 : 99)
   ctx.fillStyle = PANEL
   ctx.fillRect(left, top, panelWidth, panelHeight)
   ctx.strokeStyle = 'rgba(159, 206, 185, 0.28)'
@@ -54,20 +53,15 @@ export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, sco
   ctx.fillStyle = ICE
   ctx.fillText(`SWING ${String(swingNumber).padStart(2, '0')} / STATS`, left + px(10), top + px(12))
   let rowY = top + px(compact ? 27 : 34)
-  if (hasScore) {
-    ctx.fillStyle = INK
-    ctx.font = `600 ${px(compact ? 20 : 26)}px ui-monospace, monospace`
-    ctx.fillText(String(score.total), left + px(10), top + px(compact ? 29 : 36))
-    ctx.font = `500 ${px(7)}px ui-monospace, monospace`
-    ctx.fillStyle = ICE
-    ctx.fillText(compact ? '/ 100' : '/ 100 STYLE', left + px(compact ? 47 : 60), top + px(compact ? 31 : 40))
-    rowY += px(compact ? 20 : 34)
-  }
   const fmt = (value, unit) => Number.isFinite(value) ? `${Math.round(value)}${unit}` : '–'
+  // Measured from enough frames to trust (the score uses the same rule).
+  const seen = (key) => (summary?.metricCoverage?.[key] ?? 0) >= 0.5
   const rows = [
-    ['DEEPEST KNEE', fmt(summary?.lowestKneeAngle, '°'), LIME],
-    ['MAX TURN', fmt(summary?.maxSeparation, '°'), ICE],
-    ['PEAK WRIST', fmt(motion?.wristSpeedMph, ''), FIRE],
+    ['BODY TURN', seen('turn') ? fmt(summary?.technique?.turnSpeed, '°/s') : '–', LIME],
+    ['LEG DRIVE', seen('legs') ? fmt(summary?.technique?.legDrive, '°/s') : '–', ICE],
+    Number.isFinite(summary?.racket?.speedMph)
+      ? ['RACKET SPEED', fmt(summary.racket.speedMph, ''), FIRE]
+      : ['HAND SPEED', fmt(motion?.wristSpeedMph, ''), FIRE],
   ]
   for (const [label, value, color] of rows) {
     ctx.font = `500 ${px(compact ? 6 : 8)}px ui-monospace, monospace`
@@ -82,7 +76,31 @@ export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, sco
   }
   ctx.font = `500 ${px(compact ? 5.5 : 7)}px ui-monospace, monospace`
   ctx.fillStyle = ICE
-  ctx.fillText('WRIST SPEED IN MPH', left + px(10), top + panelHeight - px(7))
+  ctx.fillText('SPEEDS IN MPH', left + px(10), top + panelHeight - px(7))
+
+  // The swing's style score gets its own large badge in the bottom corner.
+  // A dash means tracking was too patchy to score this swing; "rough" means
+  // it was scored from partial tracking.
+  const hasScore = Number.isFinite(score?.total)
+  const rough = hasScore && score.confidence === 'low'
+  const badgeWidth = px(compact ? 70 : 96)
+  const badgeHeight = px(compact ? 46 : 62)
+  const badgeX = width - badgeWidth - px(14)
+  const badgeY = height - badgeHeight - px(14)
+  ctx.fillStyle = PANEL
+  ctx.fillRect(badgeX, badgeY, badgeWidth, badgeHeight)
+  ctx.strokeStyle = hasScore ? 'rgba(200, 245, 96, 0.6)' : 'rgba(159, 206, 185, 0.28)'
+  ctx.strokeRect(badgeX, badgeY, badgeWidth, badgeHeight)
+  ctx.font = `600 ${px(compact ? 6 : 7.5)}px ui-monospace, monospace`
+  ctx.fillStyle = ICE
+  ctx.fillText('STYLE', badgeX + px(8), badgeY + px(compact ? 9 : 11))
+  ctx.textAlign = 'right'
+  if (rough) ctx.fillStyle = '#ffb36b'
+  ctx.fillText(rough ? 'ROUGH' : '/100', badgeX + badgeWidth - px(8), badgeY + px(compact ? 9 : 11))
+  ctx.fillStyle = hasScore ? LIME : ICE
+  ctx.font = `700 ${px(compact ? 24 : 34)}px ui-monospace, monospace`
+  ctx.fillText(hasScore ? String(score.total) : '–', badgeX + badgeWidth - px(8), badgeY + badgeHeight - px(compact ? 15 : 20))
+  ctx.textAlign = 'left'
 
   // Only the phase changes during playback; its chip has a fixed position.
   const phaseWidth = px(compact ? 97 : 142)
@@ -107,6 +125,22 @@ export function drawArcadeOverlay(ctx, { frame, handedness, motion, summary, sco
     ctx.beginPath()
     ctx.arc(knee.x, knee.y, px(compact ? 13 : 18), start, start + delta, delta < 0)
     ctx.stroke()
+  }
+  // The racket as the speed measurement sees it: from the hand to the tip.
+  if (racketTip && isReliable(frame, j.wrist)) {
+    const wrist = point(j.wrist)
+    ctx.strokeStyle = 'rgba(255, 173, 112, 0.9)'
+    ctx.lineWidth = px(2.5)
+    ctx.setLineDash([px(5), px(4)])
+    ctx.beginPath()
+    ctx.moveTo(wrist.x, wrist.y)
+    ctx.lineTo(racketTip.x * width, racketTip.y * height)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = FIRE
+    ctx.beginPath()
+    ctx.arc(racketTip.x * width, racketTip.y * height, px(2.5), 0, Math.PI * 2)
+    ctx.fill()
   }
   if (atContact && isReliable(frame, j.wrist)) {
     const wrist = point(j.wrist)
