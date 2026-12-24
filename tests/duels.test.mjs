@@ -9,7 +9,7 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, ws: false, watch: null },
 })
-const { randomTask, matchTask, strokeKey, settleDuel, duelRecap, entryProblem, TASK_LENGTH } = await server.ssrLoadModule('/src/social/duels.js')
+const { randomTask, matchTask, strokeKey, settleDuel, duelRecap, entryProblem, fairSpeeds, TASK_LENGTH } = await server.ssrLoadModule('/src/social/duels.js')
 const { clipOverlap, isReusedClip, printSimilarity } = await server.ssrLoadModule('/src/analysis/fingerprint.js')
 after(() => server.close())
 
@@ -45,6 +45,21 @@ test('duels are settled on the mode’s stat and ratings move by equal amounts',
   assert.ok(style.elo.b > 0)
   assert.equal(settleDuel('speed', a, b, 1200, 1200).result, 1)
   assert.match(duelRecap('style', a, b, 'b', 'Maya'), /^You beat Maya, 80 to 70\./)
+})
+
+test('speed duels fall back to hand speed when either clip lost the racket', () => {
+  const racket = { score: 70, speed: 60, speedKind: 'racket', handSpeed: 40 }
+  const hand = { score: 70, speed: 45, speedKind: 'hand', handSpeed: 45 }
+  // 60 mph of racket speed would beat 45 of hand speed; 40 vs 45 hand loses.
+  assert.equal(settleDuel('speed', racket, hand, 1200, 1200).result, 0)
+  const fair = fairSpeeds(racket, hand)
+  assert.equal(fair.a.speed, 40)
+  assert.equal(fair.a.speedKind, 'hand')
+  assert.match(duelRecap('speed', racket, hand, 'b', 'Sam'), /^You beat Sam, 45 to 40\./)
+  // Both racket: compared as they are.
+  assert.equal(settleDuel('speed', racket, { ...racket, speed: 58 }, 1200, 1200).result, 1)
+  // An old entry without a hand speed can't be converted, so it stays as is.
+  assert.deepEqual(fairSpeeds({ speed: 60 }, hand), { a: { speed: 60 }, b: hand })
 })
 
 test('an entry needs the whole task, scored, in a fresh clip', () => {

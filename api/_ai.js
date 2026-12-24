@@ -18,8 +18,7 @@ const STYLE = [
 
 const MODES = {
   style: { stat: 'score', text: 'style duel: the higher style score wins' },
-  speed: { stat: 'speed', text: 'speed duel: the faster racket speed wins' },
-  turn: { stat: 'turn', text: 'turn duel: the faster body turn wins' },
+  speed: { stat: 'speed', text: 'speed duel: the faster speed wins' },
 }
 
 class BadInput extends Error {}

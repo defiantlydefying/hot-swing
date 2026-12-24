@@ -22,7 +22,7 @@ const STEPS = [
 // The team side of the app, each card opening its page. It runs on demo
 // data for now: a made-up team, with your own activity saved on your device.
 const TEAM_MODE = [
-  { code: 'DUEL', title: 'Head-to-head duels', text: 'Challenge a teammate to a style, speed or turn duel. Each duel draws three strokes to film, and the same clip can’t be entered twice. Winners take the ELO.', page: 'duels' },
+  { code: 'DUEL', title: 'Head-to-head duels', text: 'Challenge a teammate to a style or speed duel. Each duel draws three strokes to film, and the same clip can’t be entered twice. Winners take the ELO.', page: 'duels' },
   { code: 'RANK', title: 'Team ranks', text: 'An ELO ladder for your team with tiers and weekly streaks, plus profiles with badges like Heat Check and Giant Killer.', page: 'ranks' },
   { code: 'FEED', title: 'Team feed', text: 'Post your swings, give kudos and reply in comment threads. Duel results and the weekly team recap show up here too.', page: 'feed' },
   { code: 'LIVE', title: 'On court now', text: 'Check in when you’re hitting so your team can see who’s on court, with a live timer. Check-ins end on their own after two hours.', page: 'feed' },

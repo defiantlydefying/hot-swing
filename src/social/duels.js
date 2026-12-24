@@ -104,6 +104,8 @@ export function duelEntry(task, { swings, summaries, scores, skipped = [], hande
     score: totals.length === picked.length && totals.length ? round(totals.reduce((s, v) => s + v, 0) / totals.length) : null,
     speed: round(racket ?? best((s) => s?.motion?.wristSpeedMph)),
     speedKind: racket !== null ? 'racket' : 'hand',
+    // Kept so two clips can be compared fairly when only one tracked the racket.
+    handSpeed: round(best((s) => s?.motion?.wristSpeedMph)),
     turn: round(best((s) => s?.technique?.turnSpeed)),
     legs: round(best((s) => s?.technique?.legDrive)),
     path: round(average((s) => s?.motion?.pathAngle)),
@@ -129,14 +131,32 @@ export function entryProblem(entry, earlierClips = []) {
 }
 
 // The stat each duel mode is decided on.
-export const MODE_STAT = { style: 'score', speed: 'speed', turn: 'turn' }
+export const MODE_STAT = { style: 'score', speed: 'speed' }
+
+/**
+ * Two entries with speeds that can be compared. Racket speed is faster than
+ * hand speed, so when either clip couldn't follow the racket, both sides are
+ * compared on hand speed (speedKind 'hand'). An entry with no speedKind is
+ * racket speed. Returns { a, b }, unchanged when they already match.
+ */
+export function fairSpeeds(a, b) {
+  const kind = (x) => x.speedKind ?? 'racket'
+  if (kind(a) === kind(b)) return { a, b }
+  const hand = (x) => (kind(x) === 'hand' ? x.speed : x.handSpeed)
+  if (!Number.isFinite(hand(a)) || !Number.isFinite(hand(b))) return { a, b }
+  return {
+    a: { ...a, speed: hand(a), speedKind: 'hand' },
+    b: { ...b, speed: hand(b), speedKind: 'hand' },
+  }
+}
 
 /**
  * Settles a duel once both sides are in. a: challenger's stats, b: the
  * opponent's. Returns { result (1 = challenger won, 0 = opponent, 0.5 tie),
  * elo: { a, b } rating changes, ratings: { a, b } new ratings }.
  */
-export function settleDuel(mode, a, b, ratingA, ratingB) {
+export function settleDuel(mode, rawA, rawB, ratingA, ratingB) {
+  const { a, b } = fairSpeeds(rawA, rawB)
   const key = MODE_STAT[mode] ?? 'score'
   const result = a[key] === b[key] ? 0.5 : a[key] > b[key] ? 1 : 0
   const rated = rateDuel(ratingA, ratingB, result)
@@ -147,7 +167,8 @@ export function settleDuel(mode, a, b, ratingA, ratingB) {
  * A short recap of a settled duel from the numbers (written by rules, not
  * AI). you: which side is the player ('a' or 'b').
  */
-export function duelRecap(mode, a, b, you, rivalName) {
+export function duelRecap(mode, rawA, rawB, you, rivalName) {
+  const { a, b } = fairSpeeds(rawA, rawB)
   const mine = you === 'a' ? a : b
   const theirs = you === 'a' ? b : a
   const key = MODE_STAT[mode] ?? 'score'
@@ -156,7 +177,7 @@ export function duelRecap(mode, a, b, you, rivalName) {
   const edges = [
     ['turned faster', mine.turn - theirs.turn, '°/s'],
     ['drove harder off the legs', mine.legs - theirs.legs, '°/s'],
-    ['swung faster', mine.speed - theirs.speed, ' mph'],
+    [mine.speedKind === 'hand' ? 'moved the hand faster' : 'swung faster', mine.speed - theirs.speed, ' mph'],
   ].filter(([, d]) => Number.isFinite(d))
   const yours = edges.filter(([, d]) => d > 0).sort((x, y) => y[1] - x[1])[0]
   const rivals = edges.filter(([, d]) => d < 0).sort((x, y) => x[1] - y[1])[0]

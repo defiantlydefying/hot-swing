@@ -99,12 +99,12 @@ export const DUELS = [
   {
     id: 'd1', challenger: 'maya', opponent: 'you', mode: 'style', status: 'yours', ago: '2h', note: 'rematch?',
     task: ['forehand', 'forehand', 'forehand'],
-    theirs: { score: 81, speed: 60, speedKind: 'racket', turn: 720, legs: 380, path: 24 },
+    theirs: { score: 81, speed: 60, speedKind: 'racket', handSpeed: 41, turn: 720, legs: 380, path: 24 },
   },
   {
     id: 'd6', challenger: 'sam', opponent: 'you', mode: 'speed', status: 'yours', ago: '20m',
     task: ['forehand', 'forehand', 'forehand'],
-    theirs: { score: 70, speed: 52, speedKind: 'racket', turn: 610, legs: 300, path: 19 },
+    theirs: { score: 70, speed: 52, speedKind: 'racket', handSpeed: 36, turn: 610, legs: 300, path: 19 },
   },
   { id: 'd2', challenger: 'you', opponent: 'jordan', mode: 'speed', status: 'theirs', ago: '5h', task: ['forehand', 'backhand', 'slice'] },
   {
@@ -132,6 +132,5 @@ export const DUELS = [
 
 export const DUEL_MODES = {
   style: { name: 'Style duel', text: 'Higher style score wins' },
-  speed: { name: 'Speed duel', text: 'Faster racket speed wins' },
-  turn: { name: 'Turn duel', text: 'Faster body turn wins' },
+  speed: { name: 'Speed duel', text: 'Faster racket speed wins (hand speed if a clip lost the racket)' },
 }

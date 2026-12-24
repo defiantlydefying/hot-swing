@@ -3,7 +3,7 @@ import { appLink } from '../../router'
 import { DUEL_MODES, ME } from '../demoData'
 import { expectedScore } from '../elo'
 import { useAiText } from '../ai'
-import { MODE_STAT, randomTask } from '../duels'
+import { fairSpeeds, MODE_STAT, randomTask } from '../duels'
 import { useSocial } from '../store'
 import { TaskChips } from '../ui'
 import { AiNote, Avatar, Icon, TierBadge } from '../ui'
@@ -11,7 +11,7 @@ import { AiNote, Avatar, Icon, TierBadge } from '../ui'
 // The stats compared in a finished duel. higher: whether a bigger number is better.
 const ROWS = [
   { key: 'score', label: 'style', unit: '', higher: true },
-  { key: 'speed', label: 'racket mph', unit: '', higher: true },
+  { key: 'speed', label: 'racket mph', handLabel: 'hand mph', unit: '', higher: true },
   { key: 'turn', label: 'body turn °/s', unit: '', higher: true },
   { key: 'legs', label: 'leg drive °/s', unit: '', higher: true },
   { key: 'path', label: 'swing path', unit: '°', higher: true },
@@ -23,8 +23,11 @@ const signed = (v) => (v > 0 ? `+${v}` : `${v}`)
 const duelStats = ({ score, speed, speedKind, turn, legs, path }) => ({ score, speed, speedKind, turn, legs, path })
 
 // A finished duel, side by side, like a fighting-game result screen.
-export function DuelResult({ duel }) {
+export function DuelResult({ duel: raw }) {
   const { player } = useSocial()
+  // Both sides on the same kind of speed, as the duel was settled.
+  const duel = { ...raw, ...fairSpeeds(raw.a, raw.b) }
+  const handSpeeds = duel.a.speedKind === 'hand'
   const a = player(duel.challenger)
   const b = player(duel.opponent)
   const stat = MODE_STAT[duel.mode] ?? 'score'
@@ -75,7 +78,7 @@ export function DuelResult({ duel }) {
                 {vb}
                 {row.unit}
               </span>
-              <span className="row-label mono">{row.label}</span>
+              <span className="row-label mono">{handSpeeds && row.handLabel ? row.handLabel : row.label}</span>
             </div>
           )
         })}
