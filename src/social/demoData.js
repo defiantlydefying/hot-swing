@@ -1,6 +1,7 @@
 // Fictional demo players and activity, used until accounts exist. Every
-// name, team and number here is made up. The AI texts are hand-written
-// examples of what the Gemini features will produce.
+// name, team and number here is made up. The captions, recaps and duel
+// commentary written here are shown only until Gemini's version loads, or
+// when AI is unavailable.
 
 export const DEMO_TEAM = {
   id: 'riverside',
@@ -48,7 +49,8 @@ export const POSTS = [
   { id: 'p2', type: 'duel', duelId: 'd4', ago: '1h' },
   {
     id: 'p3', type: 'recap', ago: '3h', week: 'Week 51',
-    text: 'Riverside logged 41 swings this week, up 12 from last week. Jordan cracked 68 mph of racket speed, the team\'s fastest yet, and Priya kept her streak alive for a fifth straight week. Average knee bend dropped from 126° to 119°: the team is getting lower.',
+    stats: { week: 51, swings: 41, lastWeek: 29, fastest: { playerId: 'jordan', mph: 68 }, streak: { playerId: 'priya', weeks: 5 }, turnAvg: 640, lastTurnAvg: 612 },
+    text: 'Riverside logged 41 swings this week, up 12 from last week. Jordan cracked 68 mph of racket speed, the team\'s fastest yet, and Priya kept her streak alive for a fifth straight week. Average body turn climbed from 612°/s to 640°/s.',
   },
   {
     id: 'p4', type: 'swing', playerId: 'priya', ago: '5h', score: 79, pose: 'loadup',

@@ -3,6 +3,7 @@ import { loadDays } from '../higherOrLower'
 import { dateKey, ROUND_LENGTH } from '../swingModel'
 import { appLink } from '../../router'
 import { DUEL_MODES } from '../demoData'
+import { useAiText } from '../ai'
 import { useSocial } from '../store'
 import { AiNote, Avatar, Icon, PoseThumb, Stat, TierBadge } from '../ui'
 import { DuelResult } from './Duels'
@@ -90,6 +91,7 @@ function OnCourt() {
 function HotSwingOfTheDay() {
   const { hotSwing, player } = useSocial()
   const p = player(hotSwing.playerId)
+  const caption = useAiText('caption', { score: hotSwing.score, ...hotSwing.stats }, { P: p.name.split(' ')[0] })
   return (
     <article className="card hot-swing brackets">
       <div className="hot-swing-art">
@@ -112,7 +114,11 @@ function HotSwingOfTheDay() {
           <Stat label="path" value={signed(hotSwing.stats.path)} unit="°" />
           <Stat label="turn" value={hotSwing.stats.turn} unit="°/s" />
         </div>
-        <AiNote label="AI caption">{hotSwing.caption}</AiNote>
+        {caption ? (
+          <AiNote label="AI caption">{caption}</AiNote>
+        ) : (
+          <AiNote label="Caption" ai={false}>{hotSwing.caption}</AiNote>
+        )}
       </div>
     </article>
   )
@@ -184,7 +190,14 @@ function DuelPost({ post }) {
 }
 
 function RecapPost({ post }) {
-  const { team } = useSocial()
+  const { team, player } = useSocial()
+  const first = (id) => player(id)?.name.split(' ')[0]
+  const { fastest, streak, ...numbers } = post.stats
+  const recap = useAiText(
+    'recap',
+    { ...numbers, fastestMph: fastest?.mph, streakWeeks: streak?.weeks },
+    { TEAM: team.name, FAST: first(fastest?.playerId), STREAK: first(streak?.playerId) },
+  )
   return (
     <article className="card post recap">
       <header className="post-head">
@@ -194,7 +207,11 @@ function RecapPost({ post }) {
           <span className="muted small"> · {post.week} recap</span>
         </span>
       </header>
-      <AiNote label="AI team recap">{post.text}</AiNote>
+      {recap ? (
+        <AiNote label="AI team recap">{recap}</AiNote>
+      ) : (
+        <AiNote label="Team recap" ai={false}>{post.text}</AiNote>
+      )}
     </article>
   )
 }

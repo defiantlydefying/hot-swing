@@ -107,7 +107,6 @@ function reducer(state, action) {
         b: action.entry.stats,
         elo: settled.elo,
         commentary: duelRecap(duel.mode, duel.theirs, action.entry.stats, 'b', rival.name.split(' ')[0]),
-        commentaryLabel: 'Recap',
       }
       const won = settled.result === 0
       return {

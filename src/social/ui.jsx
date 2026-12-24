@@ -117,12 +117,13 @@ export function PoseThumb({ pose = 'contact', className = '' }) {
   )
 }
 
-// A box for text written by the AI features.
-export function AiNote({ label = 'AI recap', children }) {
+// A box for text written by the AI features. ai: false for the text shown
+// while Gemini is loading or unavailable, so it isn't labeled as AI.
+export function AiNote({ label = 'AI recap', ai = true, children }) {
   return (
     <div className="ai-note">
       <span className="ai-label">
-        <Icon name="spark" size={13} /> {label}
+        {ai && <Icon name="spark" size={13} />} {label}
       </span>
       <p>{children}</p>
     </div>

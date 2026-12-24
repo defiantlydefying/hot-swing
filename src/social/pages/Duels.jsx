@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { appLink } from '../../router'
 import { DUEL_MODES, ME } from '../demoData'
 import { expectedScore } from '../elo'
-import { randomTask } from '../duels'
+import { useAiText } from '../ai'
+import { MODE_STAT, randomTask } from '../duels'
 import { useSocial } from '../store'
 import { TaskChips } from '../ui'
 import { AiNote, Avatar, Icon, TierBadge } from '../ui'
@@ -18,13 +19,24 @@ const ROWS = [
 
 const signed = (v) => (v > 0 ? `+${v}` : `${v}`)
 
+// Just the numbers Gemini needs for the commentary.
+const duelStats = ({ score, speed, speedKind, turn, legs, path }) => ({ score, speed, speedKind, turn, legs, path })
+
 // A finished duel, side by side, like a fighting-game result screen.
 export function DuelResult({ duel }) {
   const { player } = useSocial()
   const a = player(duel.challenger)
   const b = player(duel.opponent)
-  const aWon = duel.a.score > duel.b.score
-  const bWon = duel.b.score > duel.a.score
+  const stat = MODE_STAT[duel.mode] ?? 'score'
+  const aWon = duel.a[stat] > duel.b[stat]
+  const bWon = duel.b[stat] > duel.a[stat]
+  const you = duel.challenger === ME ? 'a' : duel.opponent === ME ? 'b' : null
+  const firstName = (p, side) => (side === you ? 'you' : p.name.split(' ')[0])
+  const commentary = useAiText(
+    'duel',
+    { mode: duel.mode, a: duelStats(duel.a), b: duelStats(duel.b), you },
+    { A: firstName(a, 'a'), B: firstName(b, 'b') },
+  )
   return (
     <div className="duel-result">
       <div className="duel-sides">
@@ -68,7 +80,11 @@ export function DuelResult({ duel }) {
           )
         })}
       </div>
-      {duel.commentary && <AiNote label={duel.commentaryLabel ?? 'AI commentator'}>{duel.commentary}</AiNote>}
+      {commentary ? (
+        <AiNote label="AI commentator">{commentary}</AiNote>
+      ) : (
+        duel.commentary && <AiNote label="Recap" ai={false}>{duel.commentary}</AiNote>
+      )}
     </div>
   )
 }
