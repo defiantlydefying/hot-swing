@@ -121,10 +121,15 @@ export function projectedArmSpeeds(frames, handedness, fps, slowMotion = 1) {
     if (torso < 1e-4) return null
     return { x:(arm.x - top.x) * ratio / torso, y:(arm.y - top.y) / torso }
   })
+  // The last reading before the arm drops out of view (and the first after)
+  // is often off, as the wrist slides behind the body. In a sparse scan that
+  // one drift can look faster than any real swing and hide them all, so
+  // readings at the edge of a gap are left out.
+  const steady = raw.map((p, i) => (p && raw[i - 1] !== null && raw[i + 1] !== null ? p : null))
   const reach = Math.max(1, Math.round(SMOOTHING_SECONDS * fps * slowMotion / 2))
-  const track = raw.map((p, i) => {
+  const track = steady.map((p, i) => {
     if (!p) return null
-    const near = raw.slice(Math.max(0, i - reach), i + reach + 1).filter(Boolean)
+    const near = steady.slice(Math.max(0, i - reach), i + reach + 1).filter(Boolean)
     return { x:near.reduce((sum, q) => sum + q.x, 0) / near.length,
       y:near.reduce((sum, q) => sum + q.y, 0) / near.length }
   })
