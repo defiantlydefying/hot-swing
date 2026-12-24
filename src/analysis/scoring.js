@@ -112,8 +112,9 @@ export function strokeType(technique, motion, handedness) {
 /**
  * Experimental game rules for a groundstroke, built on measurements that
  * research ties to better strokes (see technique.js). Not a validated skill
- * rating. Missing measurements never become zero-point penalties: the total
- * is withheld until every part is available.
+ * rating. Missing measurements never become zero-point penalties: the parts
+ * that were measured are scaled up to 100 and the score is marked rough, as
+ * long as at least MIN_MEASURED_POINTS worth of parts were measured.
  *
  * Parts: body turn 30, leg drive 25, swing path 25, contact in front 20.
  */

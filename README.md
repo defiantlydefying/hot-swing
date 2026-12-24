@@ -1,35 +1,57 @@
 # Hot Swing
 
-Film a tennis swing, get it analyzed, and duel other players for style points.
+Film a tennis swing, get it analyzed in your browser, and play it as a game with
+your team: duels, ranks, a team feed and a daily off-court quiz.
 
-Pose detection runs in the browser with MediaPipe Pose Landmarker, so the video
-never leaves your device.
+**Live:** [hot-swing.vercel.app](https://hot-swing.vercel.app)
 
-## Status
+Pose and racket detection run on your device with MediaPipe, so your video is
+never uploaded. Gemini writes the commentary from numbers only.
 
-- [x] Upload a clip, detect the player's pose in every frame, draw the skeleton
-- [x] Draw a box around the player; the analyzed area follows them through the swing
-- [x] Automatically locate distant players using overlapping zoomed regions; track the player while keeping the original wide replay
-- [x] Per-frame measurements: elbow angle, knee angle, wrist height, shoulder–hip separation
-- [x] Swing speed (top wrist speed) and swing path angle: low to high (topspin), flat, or high to low (slice)
-- [x] Uses the clip's real frame rate (up to 120 fps analyzed) and a slow-motion setting for slo-mo clips
-- [x] Finds each swing in a clip with several shots, then analyzes only those moments in full; results appear swing by swing
-- [x] Long clips (over 60 seconds) are searched in a range you pick
-- [x] Set the contact frame by hand; body points the model is unsure about are skipped
-- [x] Experimental groundstroke style score with a points breakdown and swing feedback; withheld when tracking is weak
-- [x] Arcade replay with joint callouts, knee-angle rings, swing phases and a contact/peak-speed burst
-- [x] Automatic swing search, slow-motion-aware sampling and cached search results for reanalysis
-- [x] Streaming annotated replay: starts after four ready swings, buffers at unfinished sections and resumes as analysis completes
-- [ ] Accounts and profiles
-- [ ] Feed, duels, ELO and leaderboard
+## What it does
+
+### Swing analyzer
+
+- Drop in a clip: every swing in it is found with a quick first pass, then each
+  one is tracked frame by frame
+- The replay starts once the first four swings are ready (or all of them, in a
+  shorter clip) and keeps going while the rest are analyzed
+- An arcade-style replay draws your skeleton, racket, swing trail, knee-angle
+  rings, swing phases and a burst at contact
+- Each swing gets a **style score**, **racket speed**, body turn, leg drive,
+  swing path and the stroke it was (forehand, backhand or slice)
+- An overall card sums up the clip: average and top racket speed, the best
+  swing, consistency, and moves that were left out because they weren't strokes
+- Works with slow motion (set Clip speed), distant players (found
+  automatically, or use Focus on player) and long clips (pick a 60-second range)
+- If part of the body is out of view, the swing is still scored from the parts
+  that were measured, and marked as rough
+
+### Team mode
+
+The team side runs on a made-up demo team for now. Your own kudos, comments,
+check-ins, duel entries and quiz answers are saved on your device.
+
+- **Feed:** swing posts, kudos, threaded comments, duel results, the weekly
+  team recap and the Hot Swing of the Day
+- **On court now:** check in when you're hitting; check-ins end after 2 hours
+- **Duels:** style, speed or turn duels. Each duel draws a random task of
+  three strokes (like forehand, backhand, slice) that both players must film,
+  in order. A clip that was already entered in a duel is refused
+- **Ranks and profiles:** an ELO ladder with tiers and weekly streaks, and
+  profiles with duel records and badges
+- **Higher or Lower:** five quick questions a day on anonymous swings from your
+  team, playable off court. Each day's round is the same for everyone
+- **AI commentary:** Gemini writes the duel commentary, the weekly recap and
+  the Hot Swing of the Day caption
 
 ## Run it locally
 
-Requires Node.js 22.12+; the project pins 22.22.3 in `.nvmrc`.
-If you use nvm, run `nvm use` before installing dependencies or starting Vite.
+Requires Node.js 22.12+; the project pins 22.22.3 in `.nvmrc`. If you use nvm,
+run `nvm use` first.
 
 ```bash
-git clone <this repo's URL>
+git clone https://github.com/defiantlydefying/hot-swing.git
 cd hot-swing
 npm install
 npm run dev
@@ -37,97 +59,131 @@ npm run dev
 
 Open the URL it prints (usually http://localhost:5173).
 
-Run `npm test` for analysis lifecycle and scoring regression checks, `npm run lint`
-for linting, and `npm run build` for a production build.
+Everything works without an API key except the AI commentary, which falls back
+to plain recaps. To turn it on, get a key from
+[Google AI Studio](https://aistudio.google.com) and put it in a file named
+`.env` in the project folder:
 
-## Style score
+```
+GEMINI_API_KEY=your-key-here
+```
 
-The experimental score uses transparent game rules for groundstrokes: knee bend
-(35 points), shoulder–hip separation (35), and wrist height after contact (30).
-The UI explains the thresholds. These are not validated coaching standards or a
-skill rating; slice and other shot types may score lower. Camera angle affects
-the measurements, so compare clips filmed from the same position.
+`.env` is gitignored. The key is read only on the server: `npm run dev` runs the
+API route itself, and so does `vercel dev`. Never rename it to a `VITE_`
+variable, which would put it in the page for every visitor.
 
-A total appears only when a swing is detected, the player and hitting arm are
-tracked reliably, each scoring measurement has at least 70% coverage, and the
-clip includes at least 0.15 real-time seconds after contact. Missing data is never
-treated as zero or rescaled into a full score. Setting contact manually updates
-the finish measurement and score.
+```bash
+npm test        # analysis, scoring, duels, ELO and AI checks
+npm run lint    # oxlint
+npm run build   # production build in dist/
+```
+
+## Deploying
+
+The site deploys on Vercel: the Vite build is served as static files and
+`api/ai.js` becomes a serverless function. Add `GEMINI_API_KEY` under
+Project Settings → Environment Variables. The model files in `public/models/`
+are cached for a year (see `vercel.json`).
+
+## How the numbers work
+
+### Style score
+
+An experimental score out of 100 for groundstrokes, built from measurements
+that research ties to better strokes:
+
+| Part | Points | Full points |
+|---|---|---|
+| Body turn | 30 | Shoulders rotating at 750°/s or faster (none below 200°/s) |
+| Leg drive | 25 | Knees straightening at 400°/s or faster (none below 100°/s) |
+| Swing path | 25 | Hand moving low to high at +15° to +40° through contact |
+| Contact in front | 20 | Hand at least 1 torso length ahead of the hips at contact (none below 0.3) |
+
+Slices are scored on a high-to-low path instead (−35° to −10°). Forehand or
+backhand comes from which way the shoulders turned into the shot.
+
+A part only counts when it was tracked in at least half of the swing. Missing
+parts never count as zero: the measured parts are scaled up to 100 and the score
+is marked rough. With less than 50 points' worth measured, or unreliable
+tracking of the player and hitting arm, there is no score.
+
+These are game rules, not validated coaching standards. Camera angle affects the
+measurements, so compare clips filmed from the same spot.
+
+### Racket speed
+
+EfficientDet-Lite0 finds the racket near contact. The speed is how fast a point
+0.47 m along the racket from the hand (about the sweet spot) moves through
+contact, scaled from the player's torso length. It is measured in the picture,
+so it is most accurate from the side, and it is not ball speed. When the racket
+can't be followed through contact, hand speed is shown instead.
+
+### Moves that aren't strokes
+
+In a clip with three or more swings, a move whose hand speed or body turn is
+below half of the clip's typical swing is left out of the overall score (shadow
+swings, bounces, walking back).
+
+### Duels
+
+The task is drawn when a duel is created and both players film the same
+strokes in order. To stop one good clip being reused, each entered clip is saved
+as a pose fingerprint: for every stroke, five joint-angle and hand-position
+curves around contact. A new entry is refused when at least 3 strokes, and 60% of
+them, match an earlier clip. The duel is decided on the mode's stat and settled
+with ELO (K = 32).
+
+### AI commentary
+
+`api/ai.js` takes only numbers (scores, speeds, angles), checks each one, and
+builds the prompt on the server, so nothing a visitor types reaches Gemini.
+Players are sent as placeholders like `{A}` and the names are filled back in on
+the page. Answers are cached by Vercel and in the browser, and the hand-written
+text shows if Gemini is busy. It uses `gemini-2.5-flash`, falling back to
+`gemini-2.5-flash-lite`.
 
 ## Filming tips
 
-- Phone on a tripod or fence, filming from the side
+- Phone on a tripod or fence, filming from the side, about hip height
 - Your whole body in frame for the whole swing
-- Good light, 60fps if your phone can do it
-- Clips with several swings work: each swing is found and analyzed on its own
-- Clips up to 60 seconds are searched whole; for longer ones, use the static frame preview in Clip settings and tap Start at playhead
-- Distant players are located automatically; use Focus on player in Clip settings if the wrong player is selected
-- Slow motion works well: set Clip speed to match (iPhone slo-mo played at normal speed is usually ¼ or ⅛)
+- Good light, 60 fps if your phone can do it
+- Clips with several swings are fine
+- For slow motion, set Clip speed to match (iPhone slo-mo is usually ¼ or ⅛)
 
-## Simple controls and replay
+## Project layout
 
-The main flow is **Choose clip → Analyze swing**. Clip settings holds handedness,
-slow-motion correction, player focus and (for long clips) the selected range.
-Measurements, contact correction and score breakdown stay collapsed until opened.
-
-Swing search chooses its own sampling: six pose samples per real-action second
-first, with an automatic ten-sample retry if no swing is found. Slow-motion clips
-need proportionally fewer samples per video second. Both passes can be cached for
-reanalysis, and playback can accelerate when decoding and inference keep up.
-Each found swing is still measured at full detail.
-
-For distant match footage, a separate image-mode pose detector searches overlapping
-regions at two zoom levels and chooses a confident foreground player. The video
-tracker then follows a crop around that player. Cropped landmark coordinates are
-mapped back onto the original video, so the replay keeps the full court in view.
-Full-detail swing analysis reuses the tracked search crop. Manual focus overrides
-automatic acquisition. If tracking is lost, reacquisition stays near the previous
-player rather than switching to a distant opponent.
-
-Fences, occluded legs and low-detail footage can still make individual measurements
-unreliable. Finding a swing does not guarantee enough data for a style score.
-
-The visible clip is paused until four completed swings are ready (or until analysis
-finishes for a shorter clip), then the annotated replay starts automatically.
-Remaining swings are analyzed on a hidden video while replay continues. The player
-skips idle gaps, pauses at the last analyzed frame if it catches up, and resumes
-after four more swings are ready. If it catches up again, the refill cushion
-grows to six and then eight swings. Finishing analysis releases any smaller final
-batch immediately. A manual pause prevents automatic resume. Seeking is
-limited to ready swings. Source video and overlays are composited into one visible
-canvas, which holds its last annotated frame while buffering. Browser autoplay
-restrictions can require pressing Play once.
-
-Before analysis, long clips can be scrubbed as paused frames in Clip settings to
-choose a range; raw playback stays locked.
-
-Replay emphasizes a bright wrist trajectory showing the last 0.65 seconds of real
-action. Trails break across untrusted tracking and use a bounded drawing budget.
-Fixed corner panels show whole-swing stats (deepest knee bend, max body turn and
-peak wrist speed); their positions and values stay constant within each swing.
-Only the phase indicator changes during playback. Fine knee-angle and contact
-rings remain attached to the body. Detailed current-frame values stay in the
-measurements section.
-
-## How it works
-
-| File | What it does |
+| Path | What it does |
 |---|---|
-| `src/pose/poseLandmarker.js` | Loads the MediaPipe pose model as soon as the page opens |
-| `src/pose/playerFocus.js` | Searches zoomed regions for distant players and maps their crop coordinates back to the source |
-| `public/models/` | The pose model file, served from this site so browsers keep it |
-| `src/pose/frameRate.js` | Measures the video's real frame rate |
-| `src/pose/analyzeSwings.js` | Finds the swings with a quick first pass, then analyzes each one frame by frame |
-| `src/pose/analyzeVideo.js` | Plays through the video, crops to the player and detects the pose in each frame |
-| `src/pose/hiddenVideo.js` | An invisible copy of the video for analysis, so the visible one stays free to watch |
-| `src/analysis/angles.js` | Turns body points into joint angles and other measurements |
-| `src/analysis/motion.js` | Wrist speed, swing path and swing detection from how the wrist moves between frames |
-| `src/analysis/scoring.js` | Summarizes each swing and calculates the experimental style score |
-| `src/components/arcadeOverlay.js` | Draws the fixed HUD, knee rings and replay phases |
-| `src/components/analyzedPlayback.js` | Gates playback to completed swings, buffers and resumes the replay |
-| `src/components/SwingAnalyzer.jsx` | Upload, skeleton overlay and measurement panels |
+| `src/Landing.jsx` | Landing page with the analyzer, how it works, team mode and FAQ |
+| `src/App.jsx`, `src/router.js` | Hash routing between the landing page and the app (`#/app/<page>`) |
+| `src/components/SwingAnalyzer.jsx` | Upload, replay, overall card and swing panels |
+| `src/components/analyzedPlayback.js` | Holds the replay until swings are ready, buffers and resumes |
+| `src/components/arcadeOverlay.js`, `motionTrail.js` | The replay HUD, racket line and swing trail |
+| `src/pose/analyzeSwings.js` | Finds swings with a quick pass, then analyzes each one in full |
+| `src/pose/analyzeVideo.js` | Runs pose (and racket) detection through the video |
+| `src/pose/playerFocus.js` | Finds distant players by searching zoomed regions |
+| `src/pose/poseLandmarker.js`, `racketDetector.js` | Load the MediaPipe models |
+| `src/pose/frameRate.js`, `hiddenVideo.js` | Real frame rate, and a hidden video for analysis |
+| `src/analysis/angles.js`, `motion.js`, `technique.js` | Joint angles, swing detection, path, body turn, leg drive, contact |
+| `src/analysis/racket.js` | Racket speed |
+| `src/analysis/scoring.js` | Per-swing summaries, style score and the session score |
+| `src/analysis/fingerprint.js` | Pose fingerprints for spotting a reused duel clip |
+| `src/social/` | Team mode: store, demo data, duels, ELO, Higher or Lower and pages |
+| `src/social/ai.js` | Asks `/api/ai` for texts and fills in names |
+| `api/ai.js`, `api/_ai.js` | Serverless Gemini route: validation, prompts, model fallback |
+| `public/models/` | Pose and racket models, served from the site |
+| `tests/` | `node --test` suites |
+
+## Not done yet
+
+- Accounts and real teams: the team side uses demo data, and your activity is
+  saved only on your device
+- In-app recording for duels
 
 ## Built with
 
 - [React](https://react.dev) and [Vite](https://vite.dev)
-- [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) for pose detection
+- [MediaPipe](https://ai.google.dev/edge/mediapipe) Pose Landmarker and Object
+  Detector (EfficientDet-Lite0) for pose and racket detection
+- [Gemini API](https://ai.google.dev/gemini-api) for commentary and recaps
+- [Vercel](https://vercel.com) for hosting and the serverless API route

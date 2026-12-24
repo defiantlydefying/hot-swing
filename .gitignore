@@ -26,4 +26,3 @@ dist-ssr
 # Secrets: API keys live here, never in the repo
 .env
 .env.*
-!.env.example

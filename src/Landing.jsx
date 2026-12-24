@@ -19,10 +19,15 @@ const STEPS = [
   },
 ]
 
-const COMING_SOON = [
-  { code: 'DUEL', title: 'Head-to-head duels', text: 'Send a swing to a friend. Higher style score takes the round and the ELO.' },
-  { code: 'RANK', title: 'Team leaderboards', text: 'Weekly ranks for your high school team, plus a Hot Swing of the Day.' },
-  { code: 'STRK', title: 'Streaks and kudos', text: 'Keep a weekly hitting streak and see who is on court right now.' },
+// The team side of the app, each card opening its page. It runs on demo
+// data for now: a made-up team, with your own activity saved on your device.
+const TEAM_MODE = [
+  { code: 'DUEL', title: 'Head-to-head duels', text: 'Challenge a teammate to a style, speed or turn duel. Each duel draws three strokes to film, and the same clip can’t be entered twice. Winners take the ELO.', page: 'duels' },
+  { code: 'RANK', title: 'Team ranks', text: 'An ELO ladder for your team with tiers and weekly streaks, plus profiles with badges like Heat Check and Giant Killer.', page: 'ranks' },
+  { code: 'FEED', title: 'Team feed', text: 'Post your swings, give kudos and reply in comment threads. Duel results and the weekly team recap show up here too.', page: 'feed' },
+  { code: 'LIVE', title: 'On court now', text: 'Check in when you’re hitting so your team can see who’s on court, with a live timer. Check-ins end on their own after two hours.', page: 'feed' },
+  { code: 'PLAY', title: 'Higher or Lower', text: 'Off court today? Five quick calls a day on anonymous swings from your team. Guess which scored higher and keep your streak going.', page: 'play' },
+  { code: 'AI', title: 'AI commentary', text: 'Gemini writes the duel commentary, the weekly team recap and the Hot Swing of the Day caption, from the numbers only.', page: 'feed' },
 ]
 
 const FAQ = [
@@ -41,6 +46,14 @@ const FAQ = [
   {
     q: 'Why is the style score called experimental?',
     a: 'It scores four things research links to better groundstrokes: how fast your body turns, how hard your legs drive, a low-to-high swing path, and meeting the ball in front. The targets are game rules, not official coaching standards, and camera angle affects them.',
+  },
+  {
+    q: 'What does the AI see?',
+    a: 'Only numbers, like scores, speeds and angles. Never your video, and never anyone’s name: players are sent as placeholders and the names are filled back in on your screen. If the AI is busy, you see a plain recap instead.',
+  },
+  {
+    q: 'Is the team real?',
+    a: 'Not yet. The team, players and their swings are made-up demo data so you can try everything. Your own kudos, comments, check-ins and duel entries are saved on your device. Real teams need accounts, which are coming.',
   },
   {
     q: 'My clip is in slow motion. Does that work?',
@@ -97,6 +110,7 @@ export default function Landing() {
         <Logo />
         <div className="nav-links">
           <a href="#how">How it works</a>
+          <a href="#team">Team mode</a>
           <a href="#faq">FAQ</a>
           <a className="nav-cta" href="#/app/feed">Open the app</a>
         </div>
@@ -166,22 +180,22 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="team">
         <div className="section-heading center">
-          <span className="eyebrow mono">03 / roadmap</span>
+          <span className="eyebrow mono">03 / team mode</span>
           <h2>Better with your team</h2>
-          <p className="muted">Hot Swing is turning into a game for high school tennis teams.</p>
+          <p className="muted">Hot Swing turns practice into a game for high school tennis teams. Try it with a demo team.</p>
         </div>
-        <div className="soon-cards">
-          {COMING_SOON.map((card) => (
-            <article key={card.title} className="brackets">
+        <div className="team-cards">
+          {TEAM_MODE.map((card) => (
+            <a key={card.title} className="brackets" href={`#/app/${card.page}`}>
               <div className="card-top mono">
                 <span>{card.code}</span>
-                <span className="soon">soon</span>
+                <span className="open-tag">open →</span>
               </div>
               <h3>{card.title}</h3>
               <p>{card.text}</p>
-            </article>
+            </a>
           ))}
         </div>
       </section>
@@ -204,9 +218,10 @@ export default function Landing() {
       <footer className="footer">
         <Logo small />
         <p className="muted">
-          Pose detection by{' '}
-          <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker">MediaPipe</a>.
-          Made for tennis players, mostly after practice.
+          Pose and racket detection by{' '}
+          <a href="https://ai.google.dev/edge/mediapipe">MediaPipe</a>. Commentary by{' '}
+          <a href="https://ai.google.dev/gemini-api">Gemini</a>. Made for tennis players, mostly after
+          practice.
         </p>
       </footer>
     </>
