@@ -1,5 +1,6 @@
 import { isReusedClip, swingPrint } from '../analysis/fingerprint'
 import { rateDuel } from './elo'
+import { sessionScore, styleScore, swingSummary } from '../analysis/scoring'
 
 // Duel rules: every duel comes with a random task, a short sequence of
 // strokes to hit in order. A clip filmed earlier is very unlikely to show the
@@ -54,6 +55,26 @@ export function matchTask(task, strokes) {
   return used
 }
 
+// The strokes that count for a task: every full stroke with a known side.
+function taskStrokes(summaries, skipped) {
+  return summaries.flatMap((summary, index) => {
+    const key = strokeKey(summary?.stroke)
+    return key && !skipped.includes(index) ? [{ index, key }] : []
+  })
+}
+
+/**
+ * The index of the swing that finishes a task, once the swings found so far
+ * show every stroke in it, or null while some are still missing.
+ * swings: from the analyzer, in time order.
+ */
+export function lastTaskSwing(task, swings, { handedness, fps, slowMotion = 1 }) {
+  const summaries = swings.map((swing) => swingSummary(swing.frames, handedness, fps, { slowMotion, nearTime: swing.peakTime }))
+  const { skipped } = sessionScore(summaries.map(styleScore), summaries)
+  const steps = matchTask(task, taskStrokes(summaries, skipped))
+  return steps.every((step) => step !== null) ? Math.max(...steps) : null
+}
+
 const round = (v) => (Number.isFinite(v) ? Math.round(v) : null)
 
 /**
@@ -66,11 +87,7 @@ const round = (v) => (Number.isFinite(v) ? Math.round(v) : null)
  * only from the swings that did the task.
  */
 export function duelEntry(task, { swings, summaries, scores, skipped = [], handedness, fps, slowMotion = 1 }) {
-  const strokes = summaries.flatMap((summary, index) => {
-    const key = strokeKey(summary?.stroke)
-    return key && !skipped.includes(index) ? [{ index, key }] : []
-  })
-  const steps = matchTask(task, strokes)
+  const steps = matchTask(task, taskStrokes(summaries, skipped))
   const complete = steps.every((step) => step !== null)
   const picked = steps.filter((step) => step !== null)
   const totals = picked.map((i) => scores[i]?.total).filter(Number.isFinite)

@@ -27,9 +27,19 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
   let generation = 0
   let selected = -1
   let refillTarget = REPLAY_START_SWINGS
+  // How many swings the clip has, once analysis knows, and the most the
+  // replay should wait for before it starts (a duel's task length).
+  let total = Infinity
+  let startCap = Infinity
   let lastState = null
   let lastEmit = 0
-  const ready = () => windows.length > 0 && (started || complete || windows.length >= REPLAY_START_SWINGS)
+  // A clip with fewer swings than usual starts once all of them are ready.
+  const startTarget = () => Math.max(1, Math.min(REPLAY_START_SWINGS, total, startCap))
+  const ready = () => windows.length > 0 && (started || complete || windows.length >= startTarget())
+  // Swings still to come from analysis.
+  const left = () => (complete ? 0 : Math.max(0, total - windows.length))
+  // Near the end of a clip fewer swings are left than a refill waits for.
+  const refillGoal = () => Math.max(1, Math.min(refillTarget, remaining().length + left()))
   const remaining = () => windows.filter((item) => item.end > video.currentTime + 0.001)
   const first = () => timeline?.start ?? windows[0]?.start ?? 0
   // How far the replay may play right now.
@@ -46,7 +56,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     const state = { mode, ready: ready(), wantsPlay, position, duration: duration(),
       playable: frontier() - first(), count: windows.length,
       buffered: started ? remaining().length : windows.length,
-      bufferTarget: started ? refillTarget : REPLAY_START_SWINGS }
+      bufferTarget: started ? refillGoal() : startTarget() }
     const now = performance.now()
     if (force || !lastState || mode !== lastState.mode || state.count !== lastState.count || now - lastEmit >= 100) {
       lastState = state
@@ -118,6 +128,8 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     if (disposed) return
     analyzing = Boolean(options.analyzing)
     complete = Boolean(options.complete)
+    total = options.total > 0 ? options.total : Infinity
+    startCap = options.startAfter > 0 ? options.startAfter : Infinity
     const range = options.range
     timeline = range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end > range.start
       ? { start: range.start, end: range.end } : null
@@ -133,7 +145,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
       play()
     } else if (buffering && wantsPlay) {
       // A user pause clears wantsPlay, so later results cannot restart it.
-      if (frontier() > video.currentTime + 0.001 && (complete || remaining().length >= refillTarget)) {
+      if (frontier() > video.currentTime + 0.001 && (complete || remaining().length >= refillGoal())) {
         buffering = false
         // Repeated underruns indicate analysis is slower than replay. Build a
         // larger cushion next time instead of stopping after every new swing.
@@ -182,6 +194,8 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
     buffering = false
     selected = -1
     refillTarget = REPLAY_START_SWINGS
+    total = Infinity
+    startCap = Infinity
     video.pause()
     emit(true)
   }

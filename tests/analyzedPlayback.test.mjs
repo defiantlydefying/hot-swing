@@ -86,6 +86,39 @@ test('one-swing clips start automatically when analysis finishes', () => {
   assert.equal(app.state.ready, true)
 })
 
+test('a clip with fewer than four swings starts once all of them are analyzed', () => {
+  const app = setup()
+  app.player.update([first], { analyzing: true, total: 3 })
+  app.player.update([first, second], { analyzing: true, total: 3 })
+  assert.equal(app.state.ready, false)
+  assert.equal(app.state.bufferTarget, 3)
+  app.player.update([first, second, third], { analyzing: true, total: 3 })
+  assert.equal(app.video.paused, false)
+  assert.equal(app.state.mode, 'playing')
+})
+
+test('a duel replay starts after the task’s strokes even when the clip has more swings', () => {
+  const app = setup()
+  app.player.update([first, second], { analyzing: true, total: 9, startAfter: 3 })
+  assert.equal(app.state.ready, false)
+  app.player.update([first, second, third], { analyzing: true, total: 9, startAfter: 3 })
+  assert.equal(app.state.mode, 'playing')
+})
+
+test('near the end of a clip a refill waits only for the swings that are left', () => {
+  const app = setup()
+  const six = [...initialFour, fifth, swing(20, 21)]
+  app.player.update(initialFour, { analyzing: true, total: 6 })
+  app.video.advance(13)
+  assert.equal(app.state.mode, 'buffering')
+  assert.equal(app.state.bufferTarget, 2)
+  app.player.update(six.slice(0, 5), { analyzing: true, total: 6 })
+  assert.equal(app.state.mode, 'buffering')
+  app.player.update(six, { analyzing: true, total: 6 })
+  assert.equal(app.state.mode, 'playing')
+  assert.equal(app.video.paused, false)
+})
+
 test('idle gaps play in real time and playback stops at the analyzed frontier', () => {
   const app = setup()
   app.player.update(initialFour, { analyzing: true })

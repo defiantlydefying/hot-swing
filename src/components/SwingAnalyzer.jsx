@@ -8,8 +8,8 @@ import { frameMetrics, sideJoints } from '../analysis/angles'
 import { sessionScore, styleScore, swingSummary } from '../analysis/scoring'
 import { drawArcadeOverlay } from './arcadeOverlay'
 import { drawMotionTrail } from './motionTrail'
-import { createAnalyzedPlayback, EMPTY_REPLAY, REPLAY_START_SWINGS } from './analyzedPlayback'
-import { duelEntry, entryProblem } from '../social/duels'
+import { createAnalyzedPlayback, EMPTY_REPLAY } from './analyzedPlayback'
+import { duelEntry, entryProblem, lastTaskSwing } from '../social/duels'
 import { TaskChips } from '../social/ui'
 
 // Clips up to this long are searched for swings whole. Longer ones are
@@ -237,6 +237,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
     setSwingIndex(0)
     // Swings finished so far, to report if analysis stops partway.
     let done = 0
+    const kept = []
     let lastProgressTime = 0
     let lastProgressStage = ''
     try {
@@ -264,9 +265,19 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
           }
         },
         onSwing: (swing) => {
-          if (!abort.signal.aborted && swing.frames.some((frame) => frame.landmarks && frame.worldLandmarks)) {
-            done++
-            setSwings((prev) => [...prev, swing])
+          if (abort.signal.aborted || !swing.frames.some((frame) => frame.landmarks && frame.worldLandmarks)) return
+          kept.push(swing)
+          done++
+          setSwings([...kept])
+          // A duel counts only the task's strokes, so analysis stops once
+          // they are all found, and the replay ends after the last of them.
+          const last = duel ? lastTaskSwing(duel.task, kept, { handedness, fps: analysisFps, slowMotion }) : null
+          if (last !== null) {
+            setSwings(kept.slice(0, last + 1))
+            setAnalyzedRange((prev) => prev && { ...prev, end: Math.min(prev.end, kept[last].end) })
+            setProgress(null)
+            setStatus('done')
+            abort.abort()
           }
         },
       })
@@ -517,6 +528,8 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   }, [swings, box, handedness, summaries, swingIndex, slowMotion])
 
 
+  // How many swings analysis found in the clip, once it knows.
+  const clipSwings = Number.isFinite(progress?.swings) ? progress.swings : null
   useEffect(() => {
     // After a failure, the replay ends with the last swing that was finished.
     const lastEnd = swings.length ? Math.max(...swings.map((s) => s.end)) : null
@@ -524,8 +537,12 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
       analyzing: status === 'analyzing',
       complete: status === 'done' || status === 'error',
       range: status === 'error' && analyzedRange && lastEnd !== null ? { ...analyzedRange, end: Math.min(analyzedRange.end, lastEnd) } : analyzedRange,
+      // The replay starts after up to four swings: fewer when the clip has
+      // fewer, or when a duel's task needs fewer.
+      total: clipSwings,
+      startAfter: duel?.task.length,
     })
-  }, [swings, status, videoUrl, analyzedRange])
+  }, [swings, status, videoUrl, analyzedRange, clipSwings, duel])
 
   const finished = status === 'done' && swings.length > 0
   const hasResults = playback.ready && swings.length > 0
@@ -636,15 +653,13 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
       // Short clips are analyzed in one pass, so the count comes at the end.
       return progress?.step === 'analyzing' ? 'Preparing replay · analyzing your clip' : 'Preparing replay · finding your swings'
     }
-    const target = Math.min(REPLAY_START_SWINGS, found)
+    const target = playback.bufferTarget
     return `Preparing smooth replay · ${playback.count} / ${target} swing${target === 1 ? '' : 's'} ready`
   }
 
-  // While the replay waits for analysis to get ahead again. Near the end of
-  // a clip fewer swings are left than it normally waits for.
+  // While the replay waits for analysis to get ahead again.
   function bufferText() {
-    const left = Number.isFinite(progress?.swings) ? Math.max(0, progress.swings - playback.count) : Infinity
-    const target = Math.max(1, Math.min(playback.bufferTarget, playback.buffered + left))
+    const target = playback.bufferTarget
     return `Building a smoother replay · ${Math.min(playback.buffered, target)} / ${target} swing${target === 1 ? '' : 's'} ready`
   }
 
