@@ -43,7 +43,11 @@ export const HOT_SWING = {
 export const POSTS = [
   {
     id: 'p1', type: 'swing', playerId: 'jordan', ago: '18m', score: 81, pose: 'contact',
-    stats: { speed: 68, speedKind: 'racket', path: 15, turn: 701 }, swings: 9, kudos: 6, comments: 2,
+    stats: { speed: 68, speedKind: 'racket', path: 15, turn: 701 }, swings: 9, kudos: 6,
+    comments: [
+      { id: 'c1', playerId: 'maya', ago: '12m', text: 'ok that racket speed is unreal' },
+      { id: 'c2', playerId: 'sam', ago: '5m', text: 'teach me your ways' },
+    ],
     caption: 'new top speed?? 👀',
   },
   { id: 'p2', type: 'duel', duelId: 'd4', ago: '1h' },
@@ -54,21 +58,38 @@ export const POSTS = [
   },
   {
     id: 'p4', type: 'swing', playerId: 'priya', ago: '5h', score: 79, pose: 'loadup',
-    stats: { speed: 52, speedKind: 'racket', path: 19, turn: 655 }, swings: 14, kudos: 9, comments: 4,
+    stats: { speed: 52, speedKind: 'racket', path: 19, turn: 655 }, swings: 14, kudos: 9,
+    comments: [
+      { id: 'c3', playerId: 'jordan', ago: '4h', text: 'the leg drive is so much better than last week' },
+      { id: 'c4', playerId: 'maya', ago: '4h', text: 'that loadup 🔥' },
+      { id: 'c5', playerId: 'theo', ago: '3h', text: 'how are you getting that low' },
+      { id: 'c6', playerId: 'priya', ago: '3h', text: 'squats. so many squats', replyTo: 'c5' },
+    ],
     caption: 'legs finally doing some work',
   },
   { id: 'p5', type: 'nudge', playerId: 'theo', ago: '' },
   {
     id: 'p6', type: 'swing', playerId: 'sam', ago: '1d', score: 70, pose: 'finish',
-    stats: { speed: 49, speedKind: 'racket', path: 24, turn: 512 }, swings: 6, kudos: 3, comments: 0,
+    stats: { speed: 49, speedKind: 'racket', path: 24, turn: 512 }, swings: 6, kudos: 3,
+    comments: [],
     caption: '',
   },
   {
     id: 'p7', type: 'swing', playerId: 'maya', ago: '2d', score: 84, pose: 'contact',
-    stats: { speed: 60, speedKind: 'racket', path: 20, turn: 728 }, swings: 11, kudos: 12, comments: 5,
+    stats: { speed: 60, speedKind: 'racket', path: 20, turn: 728 }, swings: 11, kudos: 12,
+    comments: [
+      { id: 'c7', playerId: 'kai', ago: '2d', text: 'contact is so far out front, love it' },
+      { id: 'c8', playerId: 'jordan', ago: '2d', text: 'rematch soon 👀' },
+      { id: 'c9', playerId: 'maya', ago: '2d', text: 'anytime', replyTo: 'c8' },
+      { id: 'c10', playerId: 'lena', ago: '1d', text: 'what drill is this from?' },
+      { id: 'c11', playerId: 'maya', ago: '1d', text: 'shadow swings with a towel, 3x20 before practice', replyTo: 'c10' },
+    ],
     caption: 'contact way out front today'
   },
 ]
+
+// Post comments: replyTo is the id of the comment being answered. Replies
+// show one level deep, in the thread of the top comment they lead back to.
 
 // status: 'yours' (you need to answer), 'theirs' (waiting on them), 'done'.
 // task: the strokes each side has to hit, in order (see duels.js). theirs:

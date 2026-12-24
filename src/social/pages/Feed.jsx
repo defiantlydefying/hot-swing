@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { loadDays } from '../higherOrLower'
 import { dateKey, ROUND_LENGTH } from '../swingModel'
 import { appLink } from '../../router'
@@ -124,10 +124,143 @@ function HotSwingOfTheDay() {
   )
 }
 
+// How long ago a comment you wrote was posted.
+function agoLabel(at, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`
+  return `${Math.floor(minutes / (24 * 60))}d`
+}
+
+// Top-level comments with their replies underneath, oldest first. replyTo
+// can point at a reply; it still goes in the thread of the top comment.
+function threads(comments) {
+  const byId = new Map(comments.map((c) => [c.id, c]))
+  const rootOf = (c) => {
+    let current = c
+    for (let hops = 0; current.replyTo && byId.has(current.replyTo) && hops < comments.length; hops += 1) {
+      current = byId.get(current.replyTo)
+    }
+    return current
+  }
+  const roots = comments.filter((c) => rootOf(c) === c)
+  return roots.map((root) => ({ root, replies: comments.filter((c) => c !== root && rootOf(c) === root) }))
+}
+
+// answering: the name of the person a reply answers, when it isn't the
+// thread's first comment.
+function CommentItem({ comment, answering, onReply, replyingTo }) {
+  const { player } = useSocial()
+  const who = player(comment.playerId)
+  return (
+    <div className="comment">
+      <Avatar player={who} size={28} />
+      <div className="comment-body">
+        <span className="comment-head">
+          <a href={appLink('profile', who.id)}>{who.name}</a>
+          {answering && <span className="replied-to small"> ▸ {answering}</span>}
+          <span className="muted small"> · {comment.ago ?? agoLabel(comment.at)}</span>
+        </span>
+        <p>{comment.text}</p>
+        <button
+          type="button"
+          className={`reply-button ${replyingTo ? 'on' : ''}`}
+          onClick={onReply}
+          aria-label={`Reply to ${who.name}`}
+        >
+          Reply
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Comments({ post, comments }) {
+  const { player, addComment } = useSocial()
+  const [text, setText] = useState('')
+  // The comment you're replying to, or null for a new comment.
+  const [replyTo, setReplyTo] = useState(null)
+  const inputRef = useRef(null)
+  const firstName = (c) => player(c.playerId).name.split(' ')[0]
+  const target = replyTo && comments.find((c) => c.id === replyTo)
+  const targetName = target ? firstName(target) : null
+  // Who a reply answers, shown when it isn't the thread's first comment.
+  const answeringName = (reply, root) => {
+    const parent = reply.replyTo !== root.id && comments.find((c) => c.id === reply.replyTo)
+    return parent ? firstName(parent) : null
+  }
+  const startReply = (id) => {
+    setReplyTo((current) => (current === id ? null : id))
+    inputRef.current?.focus()
+  }
+  const send = (event) => {
+    event.preventDefault()
+    if (!text.trim()) return
+    addComment(post.id, text, replyTo)
+    setText('')
+    setReplyTo(null)
+  }
+  return (
+    <section className="comments" id={`comments-${post.id}`} aria-label="Comments">
+      {comments.length === 0 && <p className="muted small">No comments yet. Say something nice.</p>}
+      {comments.length > 0 && (
+        <ul className="comment-list">
+          {threads(comments).map(({ root, replies }) => (
+            <li key={root.id}>
+              <CommentItem comment={root} onReply={() => startReply(root.id)} replyingTo={replyTo === root.id} />
+              {replies.length > 0 && (
+                <ul className="comment-replies" aria-label={`Replies to ${player(root.playerId).name}`}>
+                  {replies.map((reply) => (
+                    <li key={reply.id}>
+                      <CommentItem
+                        comment={reply}
+                        answering={answeringName(reply, root)}
+                        onReply={() => startReply(reply.id)}
+                        replyingTo={replyTo === reply.id}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="comment-form" onSubmit={send}>
+        {target && (
+          <span className="replying-to small">
+            Replying to <strong>{targetName}</strong>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply">
+              ×
+            </button>
+          </span>
+        )}
+        <div className="comment-row">
+          <input
+            ref={inputRef}
+            type="text"
+            value={text}
+            maxLength={200}
+            placeholder={target ? `Reply to ${targetName}` : 'Add a comment'}
+            aria-label={target ? `Reply to ${targetName}` : 'Add a comment'}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button type="submit" className="chip-button accent" disabled={!text.trim()}>
+            {target ? 'Reply' : 'Post'}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
 function SwingPost({ post }) {
-  const { player, giveKudos, kudosGiven } = useSocial()
+  const { player, giveKudos, kudosGiven, commentsFor } = useSocial()
+  const [open, setOpen] = useState(false)
   const p = player(post.playerId)
   const given = Boolean(kudosGiven[post.id])
+  const comments = commentsFor(post)
   return (
     <article className="card post">
       <header className="post-head">
@@ -160,15 +293,23 @@ function SwingPost({ post }) {
         <button type="button" className={`chip-button ${given ? 'on' : ''}`} onClick={() => giveKudos(post.id)} aria-pressed={given}>
           <Icon name="heart" size={16} /> {post.kudos} kudos
         </button>
-        <span className="chip-button static">
-          <Icon name="comment" size={16} /> {post.comments}
-        </span>
+        <button
+          type="button"
+          className={`chip-button comment-toggle ${open ? 'open' : ''}`}
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={`comments-${post.id}`}
+          aria-label={`${comments.length} comment${comments.length === 1 ? '' : 's'}, ${open ? 'hide' : 'show'}`}
+        >
+          <Icon name="comment" size={16} /> {comments.length}
+        </button>
         {p.id !== 'you' && (
           <a className="chip-button accent" href={appLink('duels', p.id)}>
             <Icon name="duel" size={16} /> Challenge
           </a>
         )}
       </footer>
+      {open && <Comments post={post} comments={comments} />}
     </article>
   )
 }

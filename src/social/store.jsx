@@ -32,6 +32,29 @@ function saveCheckIn(started) {
   }
 }
 
+// Kudos you gave and comments you wrote, kept on this device until accounts
+// exist. kudos: { postId: true }; comments: { postId: [{ id, text, at, replyTo? }] }.
+const KUDOS_KEY = 'hot-swing:kudos'
+const COMMENTS_KEY = 'hot-swing:comments'
+const MAX_COMMENT = 200
+
+function loadSaved(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Storage blocked or full; it still works until refresh.
+  }
+}
+
 // onCourt in the demo data is minutes on court so far; in the store it is
 // when the player checked in (a timestamp), so the timers count up live.
 function initialState() {
@@ -40,7 +63,10 @@ function initialState() {
     ...p,
     onCourt: p.id === ME ? savedCheckIn(now) : p.onCourt === null ? null : now - p.onCourt * 60000,
   }))
-  return { ...baseState, players }
+  const kudosGiven = loadSaved(KUDOS_KEY)
+  const myComments = loadSaved(COMMENTS_KEY)
+  const posts = POSTS.map((post) => (kudosGiven[post.id] ? { ...post, kudos: post.kudos + 1 } : post))
+  return { ...baseState, players, posts, kudosGiven, myComments }
 }
 
 const baseState = {
@@ -50,6 +76,7 @@ const baseState = {
   team: DEMO_TEAM,
   hotSwing: HOT_SWING,
   kudosGiven: {},
+  myComments: {},
   nudged: {},
   toast: null,
 }
@@ -58,13 +85,27 @@ function reducer(state, action) {
   switch (action.type) {
     case 'kudos': {
       const given = Boolean(state.kudosGiven[action.postId])
+      const kudosGiven = { ...state.kudosGiven }
+      if (given) delete kudosGiven[action.postId]
+      else kudosGiven[action.postId] = true
+      save(KUDOS_KEY, kudosGiven)
       return {
         ...state,
-        kudosGiven: { ...state.kudosGiven, [action.postId]: !given },
+        kudosGiven,
         posts: state.posts.map((post) =>
           post.id === action.postId ? { ...post, kudos: post.kudos + (given ? -1 : 1) } : post,
         ),
       }
+    }
+    case 'comment': {
+      const text = action.text.trim().slice(0, MAX_COMMENT)
+      if (!text) return state
+      const comment = { id: `m${action.at}`, text, at: action.at }
+      if (typeof action.replyTo === 'string') comment.replyTo = action.replyTo
+      const mine = [...(state.myComments[action.postId] ?? []), comment]
+      const myComments = { ...state.myComments, [action.postId]: mine }
+      save(COMMENTS_KEY, myComments)
+      return { ...state, myComments }
     }
     case 'nudge': {
       const player = state.players.find((p) => p.id === action.playerId)
@@ -88,7 +129,7 @@ function reducer(state, action) {
       return { ...state, duels: [duel, ...state.duels], toast: `Challenge sent to ${player?.name.split(' ')[0]}` }
     }
     case 'share': {
-      const post = { ...action.post, id: `p${Date.now()}`, type: 'swing', playerId: ME, ago: 'just now', kudos: 0, comments: 0 }
+      const post = { ...action.post, id: `p${Date.now()}`, type: 'swing', playerId: ME, ago: 'just now', kudos: 0, comments: [] }
       return { ...state, posts: [post, ...state.posts], toast: 'Posted to your team feed' }
     }
     case 'answerDuel': {
@@ -154,6 +195,12 @@ export function SocialProvider({ children }) {
       // Players sorted by a stat, best first.
       ranked: (key = 'elo') => [...state.players].sort((a, b) => b[key] - a[key]),
       giveKudos: (postId) => dispatch({ type: 'kudos', postId }),
+      // A post's comments: the team's, then yours, oldest first.
+      commentsFor: (post) => [
+        ...(post.comments ?? []),
+        ...(state.myComments[post.id] ?? []).map((c, i) => ({ id: c.id ?? `m${i}`, playerId: ME, text: c.text, at: c.at, replyTo: c.replyTo })),
+      ],
+      addComment: (postId, text, replyTo = null) => dispatch({ type: 'comment', postId, text, replyTo, at: Date.now() }),
       nudge: (playerId) => dispatch({ type: 'nudge', playerId }),
       challenge: (opponent, mode, task = randomTask()) => dispatch({ type: 'challenge', opponent, mode, task }),
       answerDuel: (duelId, entry) => dispatch({ type: 'answerDuel', duelId, entry }),
