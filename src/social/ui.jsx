@@ -13,7 +13,8 @@ export function Avatar({ player, size = 40, ring = false }) {
         width: size,
         height: size,
         fontSize: size * 0.36,
-        background: `linear-gradient(135deg, hsl(${h} 70% 72%), hsl(${h + 40} 55% 48%))`,
+          '--avatar-hue': h,
+          background: `var(--avatar-background, linear-gradient(135deg, hsl(${h} 70% 72%), hsl(${h + 40} 55% 48%)))`,
       }}
       aria-hidden="true"
     >
@@ -145,7 +146,7 @@ export function Stat({ label, value, unit = '' }) {
 const ICONS = {
   feed: 'M4 5h16M4 12h16M4 19h10',
   duel: 'M5 19 19 5M14 5h5v5M19 19 5 5M5 10V5h5',
-  analyze: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v8m-4-4h8',
+  analyze: 'M4 8V4h4m8 0h4v4m0 8v4h-4M8 20H4v-4m4-4h2l2-4 2 8 2-4',
   ranks: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4a3 3 0 0 0 3 4m10-4h3a3 3 0 0 1-3 4',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0',
   spark: 'M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6',

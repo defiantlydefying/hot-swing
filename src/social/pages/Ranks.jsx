@@ -20,7 +20,7 @@ export default function Ranks() {
     <div className="page ranks-page">
       <header className="page-head">
         <div>
-          <span className="eyebrow mono">{team.name} · this season</span>
+          <span className="eyebrow mono"><span className="rank-team">{team.name} · </span>this season</span>
           <h1>Leaderboard</h1>
         </div>
       </header>
@@ -39,7 +39,7 @@ export default function Ranks() {
         ))}
       </div>
 
-      <div className="podium">
+      <div className="podium" key={`podium-${board.key}`}>
         {[podium[1], podium[0], podium[2]].map((p, i) =>
           p ? (
             <a key={p.id} href={appLink('profile', p.id)} className={`podium-spot place-${[2, 1, 3][i]}`}>
@@ -55,18 +55,17 @@ export default function Ranks() {
         )}
       </div>
 
-      <ol className="rank-table card">
+      <ol className="rank-table card" key={`table-${board.key}`}>
         {rows.map((p, i) => (
           <li key={p.id} className={p.id === ME ? 'me' : ''}>
             <span className="mono rank-num">{String(i + 1).padStart(2, '0')}</span>
             <a className="who grow" href={appLink('profile', p.id)}>
               <Avatar player={p} size={34} />
-              <span>
+              <span className="rank-player-copy">
                 <strong>{p.name}</strong>
-                <span className="muted small"> · {p.wins}–{p.losses}</span>
+                <span className="rank-player-meta"><span className="muted small">{p.wins}–{p.losses}</span><TierBadge elo={p.elo} showElo={false} /></span>
               </span>
             </a>
-            <TierBadge elo={p.elo} showElo={false} />
             <span className="mono rank-value">
               {p[board.key]}
               {board.unit}

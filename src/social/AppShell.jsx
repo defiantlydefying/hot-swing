@@ -9,6 +9,7 @@ import Profile from './pages/Profile'
 import AnalyzePage from './pages/AnalyzePage'
 import Play from './pages/Play'
 import './social.css'
+import './mobile.css'
 
 const TABS = [
   { page: 'feed', label: 'Feed', icon: 'feed' },
@@ -34,7 +35,7 @@ function Toast() {
 }
 
 function Shell({ page, id }) {
-  const { me, duels, storageAvailable } = useSocial()
+  const { me, duels, storageAvailable, team } = useSocial()
   const yourMove = duels.filter((d) => d.status === 'yours').length
   const current = TABS.some((t) => t.page === page) ? page : 'analyze'
   const [analysisDuelId, setAnalysisDuelId] = useState(page === 'analyze' ? id : null)
@@ -63,10 +64,10 @@ function Shell({ page, id }) {
             <a
               key={tab.page}
               href={appLink(tab.page)}
-              className={`tab ${current === tab.page ? 'active' : ''} ${tab.primary ? 'primary' : ''}`}
+              className={`tab tab-${tab.page} ${current === tab.page ? 'active' : ''} ${tab.primary ? 'primary' : ''} ${tab.page === 'feed' && current === 'play' ? 'mobile-parent-active' : ''}`}
               aria-current={current === tab.page ? 'page' : undefined}
             >
-              <Icon name={tab.icon} size={tab.primary ? 24 : 20} />
+              <Icon name={tab.icon} size={24} />
               <span>{tab.label}</span>
               {tab.page === 'duels' && yourMove > 0 && <span className="count">{yourMove}</span>}
             </a>
@@ -83,6 +84,13 @@ function Shell({ page, id }) {
         <a className="about-link muted small" href="#/about">About Hot Swing</a>
       </aside>
       <main className="app-main">
+        <div className="mobile-appbar">
+          <a href={appLink('analyze')} className="mobile-wordmark" aria-label="Hot Swing studio">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5 6c5 2 5 10 0 12M19 6c-5 2-5 10 0 12" /></svg>
+            hot swing
+          </a>
+          <span className="mobile-team">{team.name}</span>
+        </div>
         {!storageAvailable && <p className="card small" role="status">Device storage is unavailable. Your changes will last until you close or refresh the app.</p>}
         {/* Keep the clip, model results and analysis job alive between tabs. */}
         <div hidden={current !== 'analyze'}>

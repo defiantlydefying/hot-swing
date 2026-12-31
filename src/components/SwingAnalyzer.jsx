@@ -775,11 +775,19 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
             <circle cx="32" cy="32" r="28" />
             <path d="M10 18c10 4 14 12 14 14s-4 10-14 14M54 18c-10 4-14 12-14 14s4 10 14 14" />
           </svg>
-          <strong>Drop a swing clip here</strong>
-          <span className="muted">or click to choose one · MP4 or MOV · it stays on your device</span>
+          <svg className="upload-court" viewBox="0 0 260 150" aria-hidden="true">
+            <path className="court-floor" d="M40 122 77 30h106l37 92ZM59 76h142M89 30l-18 92m100-92 18 92M130 76v46" />
+            <path className="court-trail-shadow" d="M66 112c46 27 94-5 117-61" />
+            <path className="court-trail" d="M66 112c46 27 94-5 117-61" />
+            <circle className="court-ball" cx="183" cy="51" r="7" />
+            <path className="court-mark" d="M170 40v-6h6m14 33h6v-6" />
+          </svg>
+          <strong>Choose a swing clip</strong>
+          <span className="muted">MP4 or MOV · your video stays on this device</span>
           <span className="button">Choose clip</span>
         </label>
       )}
+      {!videoUrl && <div className="mobile-capture-tip"><span className="capture-tip-mark" aria-hidden="true">↗</span><div><strong>A clearer view, better feedback.</strong><p>Film from the side with your full body in frame. Use 60 fps when you can.</p></div></div>}
       {videoUrl && <div className="controls primary-actions">
         <label className="file">
           <input type="file" accept="video/*" onChange={onFile} />

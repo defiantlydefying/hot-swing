@@ -67,6 +67,11 @@ export default function Profile({ id }) {
       </div>
 
       {isMe && <>
+        <a className="mobile-play-link card" href={appLink('play')}>
+          <span className="mobile-play-icon"><Icon name="play" size={20} /></span>
+          <span><strong>Higher or lower</strong><small className="muted">Your daily swing challenge</small></span>
+          <span aria-hidden="true">→</span>
+        </a>
         <p><a className="muted small" href="#/about">About Hot Swing</a></p>
         <PhoneInstall />
         <h2 className="section-label mono">saved sessions · {sessions.length}</h2>
