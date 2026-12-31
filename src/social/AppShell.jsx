@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { appLink } from '../router'
 import { useSocial } from './store'
 import { Avatar, Icon, TierBadge } from './ui'
@@ -34,16 +34,18 @@ function Toast() {
 }
 
 function Shell({ page, id }) {
-  const { me, duels } = useSocial()
+  const { me, duels, storageAvailable } = useSocial()
   const yourMove = duels.filter((d) => d.status === 'yours').length
   const current = TABS.some((t) => t.page === page) ? page : 'analyze'
+  const [analysisDuelId, setAnalysisDuelId] = useState(page === 'analyze' ? id : null)
+  if (current === 'analyze' && analysisDuelId !== (id ?? null)) setAnalysisDuelId(id ?? null)
 
   let content
   if (current === 'duels') content = <Duels key={id ?? 'all'} id={id} />
   else if (current === 'ranks') content = <Ranks />
   else if (current === 'play') content = <Play />
   else if (current === 'profile') content = <Profile id={id} />
-  else if (current === 'analyze') content = <AnalyzePage duelId={id} />
+  else if (current === 'analyze') content = null
   else content = <Feed />
 
   return (
@@ -80,7 +82,14 @@ function Shell({ page, id }) {
         <p className="demo-note mono">Demo data · accounts coming soon</p>
         <a className="about-link muted small" href="#/about">About Hot Swing</a>
       </aside>
-      <main className="app-main">{content}</main>
+      <main className="app-main">
+        {!storageAvailable && <p className="card small" role="status">Device storage is unavailable. Your changes will last until you close or refresh the app.</p>}
+        {/* Keep the clip, model results and analysis job alive between tabs. */}
+        <div hidden={current !== 'analyze'}>
+          <AnalyzePage duelId={analysisDuelId} active={current === 'analyze'} />
+        </div>
+        {content}
+      </main>
       <Toast />
     </div>
   )

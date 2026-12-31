@@ -4,24 +4,20 @@
 const PRINTS_KEY = 'hot-swing:duel-prints'
 const MAX_SAVED_CLIPS = 40
 
-export function savedDuelClips() {
+export function legacyDuelClips() {
   try {
-    return JSON.parse(localStorage.getItem(PRINTS_KEY) ?? '[]').map((clip) => clip.prints)
+    const saved = JSON.parse(localStorage.getItem(PRINTS_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.filter((clip) => Array.isArray(clip?.prints)).slice(-MAX_SAVED_CLIPS) : []
   } catch {
     return []
   }
 }
 
-export function saveDuelClip(duelId, prints) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PRINTS_KEY) ?? '[]')
-    // Two decimals is plenty for matching and keeps storage small.
-    const compact = prints.map(({ time, print }) => ({
-      time: Math.round(time * 1000) / 1000,
-      print: print.map((channel) => channel.map((v) => (v === null ? null : Math.round(v * 100) / 100))),
-    }))
-    localStorage.setItem(PRINTS_KEY, JSON.stringify([...saved, { duelId, at: Date.now(), prints: compact }].slice(-MAX_SAVED_CLIPS)))
-  } catch {
-    // Storage full or blocked: the duel still counts.
-  }
+export function compactDuelClip(duelId, prints, at) {
+  // Two decimals is plenty for matching and keeps storage small.
+  const compact = prints.map(({ time, print }) => ({
+    time: Math.round(time * 1000) / 1000,
+    print: print.map((channel) => channel.map((v) => (v === null ? null : Math.round(v * 100) / 100))),
+  }))
+  return { duelId, at, prints: compact }
 }

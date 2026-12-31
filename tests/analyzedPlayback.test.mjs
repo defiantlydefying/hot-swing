@@ -305,3 +305,29 @@ test('two- and three-swing clips start when analysis finishes', () => {
     assert.equal(app.video.paused, false)
   }
 })
+
+test('hidden analysis can finish without starting invisible playback', () => {
+  const app = setup()
+  app.player.update(initialFour, { complete: true, active: false })
+  assert.equal(app.video.plays, 0)
+  assert.equal(app.video.paused, true)
+  assert.equal(app.state.ready, true)
+  app.player.update(initialFour, { complete: true, active: true })
+  assert.equal(app.video.plays, 1)
+})
+
+test('leaving Analyze pauses playback and returning preserves its position', () => {
+  const app = setup()
+  app.player.update(initialFour, { analyzing: true })
+  app.video.advance(4.5)
+  app.player.update(initialFour, { analyzing: true, active: false })
+  assert.equal(app.video.paused, true)
+  const plays = app.video.plays
+  app.player.update([...initialFour, fifth], { complete: true, active: false })
+  app.player.update([...initialFour, fifth], { complete: true, active: true })
+  assert.equal(app.video.plays, plays)
+  assert.equal(app.video.currentTime, 4.5)
+  app.player.toggle()
+  assert.equal(app.video.currentTime, 4.5)
+  assert.equal(app.video.paused, false)
+})

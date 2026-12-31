@@ -5,7 +5,7 @@ import { useSocial } from '../store'
 import { Avatar, Icon, PoseThumb, TierBadge } from '../ui'
 
 export default function Profile({ id }) {
-  const { player, posts, duels, nudge, nudged } = useSocial()
+  const { player, posts, duels, nudge, nudged, sessions } = useSocial()
   const p = player(id ?? ME) ?? player(ME)
   const isMe = p.id === ME
   const tier = tierFor(p.elo)
@@ -65,7 +65,20 @@ export default function Profile({ id }) {
         </div>
       </div>
 
-      {isMe && <p><a className="muted small" href="#/about">About Hot Swing</a></p>}
+      {isMe && <>
+        <p><a className="muted small" href="#/about">About Hot Swing</a></p>
+        <h2 className="section-label mono">saved sessions · {sessions.length}</h2>
+        <p className="muted small">Summaries stay on this device. To replay after reopening the app, choose the original clip again.</p>
+        {!sessions.length && <a className="button secondary" href={appLink('analyze')}>Analyze your first session</a>}
+        <div className="saved-sessions">
+          {sessions.map((session) => <article className="card saved-session" key={session.id}>
+            <div className="saved-session-heading"><strong>{session.fileName}</strong><span className="mono">{session.score ?? '–'}<small className="muted"> /100</small></span></div>
+            <p className="muted tiny">{new Date(session.at).toLocaleString()} · {session.swings} swing{session.swings === 1 ? '' : 's'} · {session.scored} scored</p>
+            <p className="small">{session.racketSpeed !== null ? `Estimated top racket speed: ${Math.round(session.racketSpeed)} mph` : session.handSpeed !== null ? `Estimated top hand speed: ${Math.round(session.handSpeed)} mph` : 'Speed unavailable'}</p>
+            {session.feedback && <p className="small"><strong>Next session: </strong>{session.feedback}</p>}
+          </article>)}
+        </div>
+      </>}
 
       <h2 className="section-label mono">badges · {p.badges.length}</h2>
       <div className="badge-grid">

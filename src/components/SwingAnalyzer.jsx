@@ -58,7 +58,7 @@ const SHARE_TRAIL_SECONDS = 0.35
 
 // duel: { task, rival } when this clip answers a duel; onDuelEntry(entry)
 // enters it and returns null, or returns why it can't be entered.
-export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry = null }) {
+export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry = null, onSession = null, active = true }) {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const dragStartRef = useRef(null)
@@ -105,6 +105,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   const [overallOpen, setOverallOpen] = useState(false)
   // A file is being dragged over the drop zone.
   const [dragging, setDragging] = useState(false)
+  const [sessionRun, setSessionRun] = useState(null)
 
   // The chosen swing's summary, recomputed when it arrives or a setting changes.
   const summaries = useMemo(
@@ -222,6 +223,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   }
 
   async function onAnalyze() {
+    setSessionRun({ id: crypto.randomUUID(), at: Date.now() })
     playbackRef.current?.reset()
     videoRef.current.pause()
     abortRef.current?.abort()
@@ -470,8 +472,8 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   // Start loading the pose model right away, while the player picks a clip.
   // Errors are shown later if analysis still cannot load it.
   useEffect(() => {
-    getPoseLandmarker().catch(() => {})
-  }, [])
+    if (active) getPoseLandmarker().catch(() => {})
+  }, [active])
 
   useEffect(() => {
     return () => {
@@ -534,6 +536,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
     // After a failure, the replay ends with the last swing that was finished.
     const lastEnd = swings.length ? Math.max(...swings.map((s) => s.end)) : null
     playbackRef.current?.update(swings, {
+      active,
       analyzing: status === 'analyzing',
       complete: status === 'done' || status === 'error',
       range: status === 'error' && analyzedRange && lastEnd !== null ? { ...analyzedRange, end: Math.min(analyzedRange.end, lastEnd) } : analyzedRange,
@@ -542,7 +545,17 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
       total: clipSwings,
       startAfter: duel?.task.length,
     })
-  }, [swings, status, videoUrl, analyzedRange, clipSwings, duel])
+  }, [swings, status, videoUrl, analyzedRange, clipSwings, duel, active])
+
+  useEffect(() => {
+    if (status !== 'done' || !sessionRun || !session.swings || !onSession) return
+    onSession({
+      ...sessionRun, fileName, swings: session.swings, scored: session.scored,
+      score: session.total, racketSpeed: session.racketSpeed.top,
+      handSpeed: session.wristSpeed.top, consistency: session.consistency,
+      focus: session.focus?.label ?? null, feedback: focusFeedback,
+    })
+  }, [status, sessionRun, session, fileName, focusFeedback, onSession])
 
   const finished = status === 'done' && swings.length > 0
   const hasResults = playback.ready && swings.length > 0
@@ -620,8 +633,8 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
       </div>}
       <dl className="swing-stats">
         {session.racketSpeed.top !== null ? <>
-          <div><dt>Avg racket speed</dt><dd>{fmt(session.racketSpeed.average, 0, ' mph')}</dd></div>
-          <div><dt>Top racket speed</dt><dd>{fmt(session.racketSpeed.top, 0, ' mph')}</dd></div>
+          <div><dt>Est. avg racket speed</dt><dd>{fmt(session.racketSpeed.average, 0, ' mph')}</dd></div>
+          <div><dt>Est. top racket speed</dt><dd>{fmt(session.racketSpeed.top, 0, ' mph')}</dd></div>
         </> : <>
           <div><dt>Avg hand speed</dt><dd>{fmt(session.wristSpeed.average, 0, ' mph')}</dd></div>
           <div><dt>Top hand speed</dt><dd>{fmt(session.wristSpeed.top, 0, ' mph')}</dd></div>
@@ -725,7 +738,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
         ['Body turn', summary.metricCoverage?.turn >= 0.5 ? fmt(summary.technique?.turnSpeed, 0, '°/s') : 'out of view'],
         ['Leg drive', summary.metricCoverage?.legs >= 0.5 ? fmt(summary.technique?.legDrive, 0, '°/s') : 'out of view'],
         ['Contact', summary.technique?.contactFront === null || summary.technique?.contactFront === undefined ? '–' : `${summary.technique.contactFront >= 0 ? 'in front' : 'behind'} · ${Math.abs(summary.technique.contactFront).toFixed(2)} torsos`],
-        ['Racket speed', summary.racket?.speedMph ? fmt(summary.racket.speedMph, 0, ' mph') : 'not tracked'],
+        ['Est. racket speed', summary.racket?.speedMph ? fmt(summary.racket.speedMph, 0, ' mph') : 'not tracked'],
         ['Peak hand speed', fmt(motion?.wristSpeedMph, 0, ' mph')],
         ['Swing path', PATH_LABELS[motion?.pathType] ?? '–'], ['Player found', `${summary.framesWithPlayer} / ${summary.totalFrames} frames at ${fps} fps`],
       ])}

@@ -24,6 +24,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
   let wantsPlay = false
   let buffering = false
   let disposed = false
+  let active = true
   let generation = 0
   let selected = -1
   let refillTarget = REPLAY_START_SWINGS
@@ -73,7 +74,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
   }
 
   function startVideo() {
-    if (!wantsPlay || buffering || disposed || !ready()) return
+    if (!active || !wantsPlay || buffering || disposed || !ready()) return
     const token = generation
     Promise.resolve(video.play()).catch(() => {
       if (disposed || token !== generation) return
@@ -126,6 +127,12 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
 
   function update(swings, options = {}) {
     if (disposed) return
+    const wasActive = active
+    active = options.active !== false
+    if (!active && wasActive) {
+      if (started) pause()
+      else video.pause()
+    }
     analyzing = Boolean(options.analyzing)
     complete = Boolean(options.complete)
     total = options.total > 0 ? options.total : Infinity
@@ -140,7 +147,7 @@ export function createAnalyzedPlayback(video, { onState = () => {}, onSwing = ()
       const end = frames.at(-1).time
       return Number.isFinite(start) && Number.isFinite(end) && end > start ? [{ start, end, swingIndex }] : []
     })
-    if (!started && autoStart && ready()) {
+    if (active && !started && autoStart && ready()) {
       video.currentTime = first()
       play()
     } else if (buffering && wantsPlay) {

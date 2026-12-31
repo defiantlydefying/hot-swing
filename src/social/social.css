@@ -59,6 +59,11 @@
 .demo-note { margin: 0; padding: 0 8px; color: var(--muted); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .app-main { min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 80px; }
+.app-main > [hidden] { display: none !important; }
+.saved-sessions { display: grid; gap: 10px; }
+.saved-session-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.saved-session-heading > strong { overflow-wrap: anywhere; min-width: 0; }
+.saved-session-heading > span { flex-shrink: 0; color: var(--lime); font-size: 1.5rem; }
 .page { max-width: 1080px; margin: 0 auto; }
 .page-head {
   display: flex;
