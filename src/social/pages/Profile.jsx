@@ -3,6 +3,7 @@ import { BADGES, ME } from '../demoData'
 import { tierFor } from '../elo'
 import { useSocial } from '../store'
 import { Avatar, Icon, PoseThumb, TierBadge } from '../ui'
+import { PhoneInstall } from '../../mobile/PhoneSupport'
 
 export default function Profile({ id }) {
   const { player, posts, duels, nudge, nudged, sessions } = useSocial()
@@ -67,6 +68,7 @@ export default function Profile({ id }) {
 
       {isMe && <>
         <p><a className="muted small" href="#/about">About Hot Swing</a></p>
+        <PhoneInstall />
         <h2 className="section-label mono">saved sessions · {sessions.length}</h2>
         <p className="muted small">Summaries stay on this device. To replay after reopening the app, choose the original clip again.</p>
         {!sessions.length && <a className="button secondary" href={appLink('analyze')}>Analyze your first session</a>}

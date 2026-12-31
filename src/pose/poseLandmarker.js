@@ -1,7 +1,7 @@
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 
 // Keep this version in sync with @mediapipe/tasks-vision in package.json.
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm'
+const WASM_URL = '/vision/1.4.0'
 
 // "full" is a good balance of speed and accuracy. The file is served from
 // this site (public/models) so browsers keep it between visits. It comes from

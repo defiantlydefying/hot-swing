@@ -1,0 +1,9 @@
+{
+  "appId": "app.hotswing.tennis",
+  "appName": "Hot Swing",
+  "webDir": "dist",
+  "backgroundColor": "#0c0a18",
+  "ios": {
+    "contentInset": "never"
+  }
+}

@@ -1,7 +1,7 @@
 import { FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision'
 
 // Keep this version in sync with @mediapipe/tasks-vision in package.json.
-const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm'
+const WASM_URL = '/vision/1.4.0'
 
 // EfficientDet-Lite0 (float16), trained on COCO, which has a "tennis racket"
 // class. Served from this site like the pose model. It comes from

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
+import { requestAi } from '../mobile/platform.js'
 
 // Texts written by Gemini through /api/ai. Only numbers are sent; people come
 // back as placeholders like {A}, which are filled in with names here. Each
 // text is kept on this device so it is only asked for once.
 
 const CACHE_PREFIX = 'hot-swing:ai:'
-const TIMEOUT_MS = 15000
 const pending = new Map()
 
 function cached(id) {
@@ -31,10 +31,7 @@ export function fetchAiText(kind, data) {
   const saved = cached(id)
   if (saved) return Promise.resolve(saved)
   if (!pending.has(id)) {
-    const request = fetch(`/api/ai?kind=${encodeURIComponent(kind)}&d=${encodeURIComponent(query)}`, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-      .then((response) => (response.ok ? response.json() : null))
+    const request = requestAi(`/api/ai?kind=${encodeURIComponent(kind)}&d=${encodeURIComponent(query)}`)
       .then((body) => {
         const text = typeof body?.text === 'string' ? body.text : null
         if (text) remember(id, text)

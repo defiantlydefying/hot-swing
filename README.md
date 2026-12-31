@@ -100,6 +100,21 @@ changes the numbers, so compare clips filmed from the same spot.
   demo team you can try right away, and your activity is saved on your device.
 - **Record in the app:** film duel entries straight from Hot Swing.
 
+## Mobile and saved sessions
+
+Completed session summaries save automatically in **Profile → Saved sessions**.
+Posts, duel results and ratings persist on this device. Switching app tabs
+preserves the active analysis and pauses the replay when you leave Analyze.
+Source videos and full replays are kept only until the app is refreshed or closed.
+
+The website can be installed from your phone's browser, and Capacitor projects
+are included for iOS and Android. Use `npm run mobile:sync` to build and copy the
+app, then `npm run mobile:ios` or `npm run mobile:android` to open its native IDE.
+The appropriate IDE and SDK must be installed to run a simulator or phone build.
+
+See [mobile setup and demo guide](docs/mobile-and-demo.md) for installation,
+offline behavior, API configuration, native testing, and a two-minute demo script.
+
 ## Powered by
 
 - [MediaPipe](https://ai.google.dev/edge/mediapipe) for on-device pose and

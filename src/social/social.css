@@ -60,6 +60,9 @@
 
 .app-main { min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 80px; }
 .app-main > [hidden] { display: none !important; }
+.phone-install { margin-top: 24px; }
+.phone-install h2 { margin: 0; font-size: 1.1rem; }
+.phone-install summary { cursor: pointer; }
 .saved-sessions { display: grid; gap: 10px; }
 .saved-session-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .saved-session-heading > strong { overflow-wrap: anywhere; min-width: 0; }
@@ -506,12 +509,17 @@
   }
   .tab.primary .icon { stroke: #fff; }
   .tab .count { position: absolute; top: 0; right: 4px; margin: 0; }
-  .app-main { padding-bottom: 110px; }
+  .app-main {
+    padding-top: calc(28px + env(safe-area-inset-top));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
   .hot-swing { grid-template-columns: 1fr; }
   .hot-swing-art { width: 100%; max-width: 200px; aspect-ratio: 300 / 340; margin: 0 auto; }
   .post-body { grid-template-columns: 100px minmax(0, 1fr); }
   .mode-list, .profile-stats { grid-template-columns: 1fr; }
-  .toast { bottom: 96px; }
+  .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 
 /* Duel tasks */
