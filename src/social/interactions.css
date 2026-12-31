@@ -1,0 +1,58 @@
+/* Movement stays local to the control. No ripples, flashes, or idle loops. */
+.app :is(button, .button, .tab, .chip-button, summary, .dropzone, .file span, .podium-spot) {
+  transition: transform 190ms cubic-bezier(.22,1,.36,1), background-color 240ms ease,
+    border-color 240ms ease, color 240ms ease, opacity 240ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.app button:active:not(:disabled):not(.swing-bar):not(.hol-dot),
+.app :is(.button, .tab, .chip-button, summary):active {
+  transform: scale(.965);
+}
+.app :is(.dropzone, .podium-spot):active { transform: scale(.99); }
+.app .tab:active { transform: none; }
+.app .tab:active .icon { scale: .92; }
+.app .tab .icon { transition: scale 190ms cubic-bezier(.22,1,.36,1); }
+.app .settings-switch:active:not(:disabled) { transform: none; }
+
+.app .page-transition { animation: screen-arrive 430ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .tab[aria-current="page"] .icon { animation: tab-settle 460ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .chip-button[aria-pressed="true"] .icon { animation: kudos-pop 480ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .chip-button[aria-pressed="true"] .icon { fill: currentColor; }
+.app details[open] > :not(summary) { animation: detail-arrive 360ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .toast { animation: toast-arrive 440ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .analyzer.is-complete .overall-button { animation: result-ready 550ms ease-out both; }
+.app .rank-results { animation: standings-arrive 350ms cubic-bezier(.16,1,.3,1) backwards; }
+.app .hol-card:has(.hol-mark) { animation: answer-settle 400ms cubic-bezier(.16,1,.3,1) backwards; }
+
+@keyframes screen-arrive { from { opacity: .65; translate: 0 7px; } to { opacity: 1; translate: 0 0; } }
+@keyframes standings-arrive { from { opacity: .6; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes tab-settle { 0% { transform: translateY(1px) scale(.94); } 50% { transform: translateY(-1px) scale(1.05); } 78% { transform: scale(.997); } 100% { transform: translateY(0) scale(1); } }
+@keyframes kudos-pop { 0% { transform: scale(.88); } 48% { transform: scale(1.14); } 78% { transform: scale(.98); } 100% { transform: scale(1); } }
+@keyframes detail-arrive { from { opacity: 0; translate: 0 -4px; } to { opacity: 1; translate: 0 0; } }
+@keyframes toast-arrive { 0% { opacity: 0; translate: 0 8px; scale: .985; } 65% { opacity: 1; translate: 0 -1px; scale: 1.003; } 100% { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes result-ready { from { box-shadow: 0 0 0 0 rgba(169,152,239,.3); } to { box-shadow: 0 0 0 7px rgba(169,152,239,0); } }
+@keyframes answer-settle { from { scale: .99; } to { scale: 1; } }
+
+.app[data-animations="off"] *, .app[data-animations="off"] *::before, .app[data-animations="off"] *::after { animation: none !important; transition: none !important; }
+.app[data-animations="off"] button:active:not(:disabled), .app[data-animations="off"] :is(.button, .tab, .chip-button, summary, .dropzone, .podium-spot):active { transform: none; }
+.app[data-animations="off"] .tab:active .icon, .app[data-animations="off"] .settings-switch:active > span::after { scale: 1; }
+
+.app .settings-card { padding: 0 18px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 83px; padding-block: 15px; }
+.settings-row + .settings-row { border-top: 1px solid var(--line); }
+.settings-row > div { min-width: 0; }
+.settings-row strong { font: 600 14px var(--sans); color: var(--ink); }
+.settings-row p { margin: 4px 0 0; color: var(--muted); font: 400 12px/1.5 var(--sans); }
+.app .settings-switch, .app .settings-switch:hover:not(:disabled) { display: grid; place-items: center; flex: none; width: 52px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; box-shadow: none; }
+.settings-switch > span { position: relative; display: block; width: 48px; height: 28px; border-radius: 99px; background: #494655; transition: background-color 280ms ease; }
+.settings-switch > span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #f7f5fc; box-shadow: 0 1px 3px #0003; transition: transform 420ms cubic-bezier(.22,1.35,.36,1), scale 200ms ease; }
+.settings-switch:active > span::after { scale: 1.1 .94; }
+.settings-switch[aria-checked="true"] > span { background: var(--violet); }
+.settings-switch[aria-checked="true"] > span::after { transform: translateX(20px); }
+.settings-note { margin: 9px 3px 0; color: var(--muted); font: 400 12px/1.5 var(--sans); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app *, .app *::before, .app *::after { animation: none !important; transition: none !important; }
+  .app button:active:not(:disabled), .app :is(.button, .tab, .chip-button, summary, .dropzone, .podium-spot):active { transform: none; }
+  .app .tab:active .icon, .app .settings-switch:active > span::after { scale: 1; }
+}

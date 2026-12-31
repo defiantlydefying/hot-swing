@@ -8,8 +8,10 @@ import Ranks from './pages/Ranks'
 import Profile from './pages/Profile'
 import AnalyzePage from './pages/AnalyzePage'
 import Play from './pages/Play'
+import { useFeedback } from '../mobile/feedbackContext'
 import './social.css'
 import './mobile.css'
+import './interactions.css'
 
 const TABS = [
   { page: 'feed', label: 'Feed', icon: 'feed' },
@@ -35,6 +37,7 @@ function Toast() {
 }
 
 function Shell({ page, id }) {
+  const { preferences, reducedMotion, prepareSound, onControlClick } = useFeedback()
   const { me, duels, storageAvailable, team } = useSocial()
   const yourMove = duels.filter((d) => d.status === 'yours').length
   const current = TABS.some((t) => t.page === page) ? page : 'analyze'
@@ -50,7 +53,7 @@ function Shell({ page, id }) {
   else content = <Feed />
 
   return (
-    <div className="app">
+    <div className="app" data-animations={preferences.animations && !reducedMotion ? 'on' : 'off'} onPointerDownCapture={prepareSound} onKeyDownCapture={(event) => { if (event.key === 'Enter' || event.key === ' ') prepareSound() }} onClickCapture={onControlClick}>
       <aside className="sidebar">
         <a className="logo" href={appLink('analyze')}>
           <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -93,10 +96,10 @@ function Shell({ page, id }) {
         </div>
         {!storageAvailable && <p className="card small" role="status">Device storage is unavailable. Your changes will last until you close or refresh the app.</p>}
         {/* Keep the clip, model results and analysis job alive between tabs. */}
-        <div hidden={current !== 'analyze'}>
+        <div hidden={current !== 'analyze'} className={current === 'analyze' ? 'page-transition' : undefined}>
           <AnalyzePage duelId={analysisDuelId} active={current === 'analyze'} />
         </div>
-        {content}
+        <div className="page-transition" key={current}>{content}</div>
       </main>
       <Toast />
     </div>

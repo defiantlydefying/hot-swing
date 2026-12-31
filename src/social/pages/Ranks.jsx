@@ -39,7 +39,7 @@ export default function Ranks() {
         ))}
       </div>
 
-      <div className="podium" key={`podium-${board.key}`}>
+      <div className="podium rank-results" key={`podium-${board.key}`}>
         {[podium[1], podium[0], podium[2]].map((p, i) =>
           p ? (
             <a key={p.id} href={appLink('profile', p.id)} className={`podium-spot place-${[2, 1, 3][i]}`}>
@@ -55,7 +55,7 @@ export default function Ranks() {
         )}
       </div>
 
-      <ol className="rank-table card" key={`table-${board.key}`}>
+      <ol className="rank-table card rank-results" key={`table-${board.key}`}>
         {rows.map((p, i) => (
           <li key={p.id} className={p.id === ME ? 'me' : ''}>
             <span className="mono rank-num">{String(i + 1).padStart(2, '0')}</span>

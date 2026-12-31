@@ -50,7 +50,7 @@ export default defineConfig({
     },
     workbox: {
       // Large tracking assets cache on first use, rather than delaying install.
-      globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+      globPatterns: ['**/*.{js,css,html,svg,png,ico,mp3}'],
       globIgnores: ['vision/**/*'],
       navigateFallbackDenylist: [/^\/api\//],
       cleanupOutdatedCaches: true,

@@ -4,6 +4,7 @@ import { tierFor } from '../elo'
 import { useSocial } from '../store'
 import { Avatar, Icon, PoseThumb, TierBadge } from '../ui'
 import { PhoneInstall } from '../../mobile/PhoneSupport'
+import { ProfileSettings } from '../../mobile/FeedbackSettings'
 
 function Badge({ badge, earned }) {
   return <div className={`badge ${earned ? 'earned' : ''}`}>
@@ -79,6 +80,7 @@ export default function Profile({ id }) {
       </div>
 
       {isMe && <>
+        <ProfileSettings />
         <a className="mobile-play-link card" href={appLink('play')}>
           <span className="mobile-play-icon"><Icon name="play" size={20} /></span>
           <span><strong>Higher or lower</strong><small className="muted">Your daily swing challenge</small></span>

@@ -11,6 +11,7 @@ import { drawMotionTrail } from './motionTrail'
 import { createAnalyzedPlayback, EMPTY_REPLAY } from './analyzedPlayback'
 import { duelEntry, entryProblem, lastTaskSwing } from '../social/duels'
 import { TaskChips } from '../social/ui'
+import { useFeedback } from '../mobile/feedbackContext'
 
 // Clips up to this long are searched for swings whole. Longer ones are
 // searched in a range the player picks, because even the quick search for
@@ -59,6 +60,8 @@ const SHARE_TRAIL_SECONDS = 0.35
 // duel: { task, rival } when this clip answers a duel; onDuelEntry(entry)
 // enters it and returns null, or returns why it can't be entered.
 export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry = null, onSession = null, active = true }) {
+  const { playSound } = useFeedback()
+  const announcedRun = useRef(null)
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const dragStartRef = useRef(null)
@@ -558,6 +561,11 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   }, [status, sessionRun, session, fileName, focusFeedback, onSession])
 
   const finished = status === 'done' && swings.length > 0
+  useEffect(() => {
+    if (!finished || !sessionRun || announcedRun.current === sessionRun.id) return
+    announcedRun.current = sessionRun.id
+    void playSound('ready')
+  }, [finished, sessionRun, playSound])
   const hasResults = playback.ready && swings.length > 0
 
   function previewFrame(time) {
@@ -647,11 +655,11 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
       </details>}
       {duel && status === 'done' && <div className="share-row">
         <span className="muted small">{entry && !entryProblem(entry, duel.earlier) ? `Task done. Your duel score: ${entry.stats.score}.` : 'This clip doesn’t complete the duel task.'}</span>
-        <button type="button" disabled={!entry || Boolean(entryProblem(entry, duel.earlier))} onClick={() => { closeOverall(); setDuelProblem(onDuelEntry?.(entry) ?? null) }}>Enter duel</button>
+        <button type="button" data-sound="confirm" disabled={!entry || Boolean(entryProblem(entry, duel.earlier))} onClick={() => { closeOverall(); setDuelProblem(onDuelEntry?.(entry) ?? null) }}>Enter duel</button>
       </div>}
       {onShare && !duel && <div className="share-row">
         <input type="text" maxLength={120} placeholder="Add a caption (optional)" value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
-        <button type="button" disabled={status === 'analyzing' || session.total === null} onClick={() => { closeOverall(); sharePost() }}>Post to feed</button>
+        <button type="button" data-sound="confirm" disabled={status === 'analyzing' || session.total === null} onClick={() => { closeOverall(); sharePost() }}>Post to feed</button>
         {status === 'analyzing' && <span className="muted small">Available when analysis finishes</span>}
       </div>}
     </section>
@@ -693,7 +701,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
         </p>
         {problem && <p className="warning small">{problem}</p>}
       </div>
-      {status === 'done' && <button type="button" disabled={!entry || Boolean(entryProblem(entry, duel.earlier))} onClick={() => setDuelProblem(onDuelEntry?.(entry) ?? null)}>Enter duel</button>}
+      {status === 'done' && <button type="button" data-sound="confirm" disabled={!entry || Boolean(entryProblem(entry, duel.earlier))} onClick={() => setDuelProblem(onDuelEntry?.(entry) ?? null)}>Enter duel</button>}
     </section>
   }
 
@@ -759,7 +767,7 @@ export default function SwingAnalyzer({ onShare = null, duel = null, onDuelEntry
   }
 
   return (
-    <section className="analyzer">
+    <section className={`analyzer ${finished ? 'is-complete' : ''}`}>
       {!videoUrl && (
         <label
           className={`dropzone ${dragging ? 'dragging' : ''}`}
