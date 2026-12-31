@@ -1,5 +1,3 @@
-import SwingAnalyzer from './components/SwingAnalyzer'
-
 const STEPS = [
   {
     title: 'Film from the side',
@@ -112,7 +110,7 @@ export default function Landing() {
           <a href="#how">How it works</a>
           <a href="#team">Team mode</a>
           <a href="#faq">FAQ</a>
-          <a className="nav-cta" href="#/app/feed">Open the app</a>
+          <a className="nav-cta" href="#/app/analyze">Open the app</a>
         </div>
       </nav>
 
@@ -131,7 +129,7 @@ export default function Landing() {
             swing trail, and measures your racket speed, body turn, swing path and style.
           </p>
           <div className="hero-actions">
-            <a className="button" href="#studio">
+            <a className="button" href="#/app/analyze">
               Try it on a clip <span aria-hidden="true">→</span>
             </a>
             <a className="button ghost" href="#/app/feed">
@@ -153,13 +151,7 @@ export default function Landing() {
           <h2>Try it on a clip</h2>
           <p className="muted">Choose a clip, press Analyze, and the replay starts as soon as the first swings are ready.</p>
         </div>
-        <div className="studio brackets">
-          <div className="studio-bar mono" aria-hidden="true">
-            <span className="rec" /> hot-swing / studio
-            <span className="bar-right">on-device</span>
-          </div>
-          <SwingAnalyzer />
-        </div>
+        <a className="button" href="#/app/analyze">Try it on a clip <span aria-hidden="true">→</span></a>
       </main>
 
       <section className="band" id="how">

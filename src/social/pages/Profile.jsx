@@ -65,6 +65,8 @@ export default function Profile({ id }) {
         </div>
       </div>
 
+      {isMe && <p><a className="muted small" href="#/about">About Hot Swing</a></p>}
+
       <h2 className="section-label mono">badges · {p.badges.length}</h2>
       <div className="badge-grid">
         {Object.entries(BADGES).map(([key, badge]) => {

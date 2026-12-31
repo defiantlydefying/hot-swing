@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react'
 
-// A tiny hash router. App pages live at #/app/<page>/<id>. Plain anchors like
-// #faq on the landing page are not routes, so they keep scrolling as usual.
-function parse(hash) {
+// The hackathon entry point is Analyze. About keeps its existing section
+// anchors so old links such as #faq continue to work.
+export function parseRoute(hash) {
+  if (!hash || hash === '#' || hash === '#/') return { area: 'app', page: 'analyze', id: null }
   if (!hash.startsWith('#/')) return { area: 'landing', page: null, id: null }
   const [area, page, id] = hash.slice(2).split('/')
-  return { area: area || 'landing', page: page || null, id: id || null }
+  if (area === 'about') return { area: 'landing', page: null, id: null }
+  if (area !== 'app') return { area: 'app', page: 'analyze', id: null }
+  return { area: 'app', page: page || 'analyze', id: id || null }
 }
 
 export function useRoute() {
-  const [route, setRoute] = useState(() => parse(window.location.hash))
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   useEffect(() => {
     const onChange = () => {
-      const next = parse(window.location.hash)
+      const next = parseRoute(window.location.hash)
       setRoute(next)
       // A new page starts at the top; landing anchors scroll themselves.
-      if (next.area !== 'landing') window.scrollTo(0, 0)
+      if (next.area !== 'landing' || window.location.hash === '#/about') window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)

@@ -1,14 +1,16 @@
+import { lazy, Suspense } from 'react'
 import Landing from './Landing'
-import AppShell from './social/AppShell'
 import { SocialProvider } from './social/store'
 import { useRoute } from './router'
+
+const AppShell = lazy(() => import('./social/AppShell'))
 
 export default function App() {
   const route = useRoute()
   // The social state lives above both areas, so it survives switching between them.
   return (
     <SocialProvider>
-      {route.area === 'app' ? <AppShell page={route.page} id={route.id} /> : <Landing />}
+      {route.area === 'app' ? <Suspense fallback={<p className="muted" role="status">Opening Hot Swing…</p>}><AppShell page={route.page} id={route.id} /></Suspense> : <Landing />}
     </SocialProvider>
   )
 }

@@ -36,7 +36,7 @@ function Toast() {
 function Shell({ page, id }) {
   const { me, duels } = useSocial()
   const yourMove = duels.filter((d) => d.status === 'yours').length
-  const current = TABS.some((t) => t.page === page) ? page : 'feed'
+  const current = TABS.some((t) => t.page === page) ? page : 'analyze'
 
   let content
   if (current === 'duels') content = <Duels key={id ?? 'all'} id={id} />
@@ -49,7 +49,7 @@ function Shell({ page, id }) {
   return (
     <div className="app">
       <aside className="sidebar">
-        <a className="logo" href="#">
+        <a className="logo" href={appLink('analyze')}>
           <svg viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="27" />
             <path d="M11 19c9 4 13 11 13 13s-4 9-13 13M53 19c-9 4-13 11-13 13s4 9 13 13" />
@@ -78,6 +78,7 @@ function Shell({ page, id }) {
           </span>
         </a>
         <p className="demo-note mono">Demo data · accounts coming soon</p>
+        <a className="about-link muted small" href="#/about">About Hot Swing</a>
       </aside>
       <main className="app-main">{content}</main>
       <Toast />

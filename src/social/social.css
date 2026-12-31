@@ -488,7 +488,7 @@
     border-right: 0;
     border-top: 1px solid var(--line);
   }
-  .sidebar .logo, .me-card, .demo-note { display: none; }
+  .sidebar .logo, .me-card, .demo-note, .sidebar .about-link { display: none; }
   .tabs { flex-direction: row; justify-content: space-around; }
   .tab { flex-direction: column; gap: 3px; padding: 6px 8px; font-size: 0.68rem; }
   .tab.primary {
