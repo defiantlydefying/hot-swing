@@ -23,13 +23,13 @@ export const PLAYERS = [
 ]
 
 export const BADGES = {
-  'first-serve': { name: 'First Serve', text: 'Analyzed a first swing' },
-  'heat-check': { name: 'Heat Check', text: 'Racket speed over 65 mph' },
-  'leg-day': { name: 'Leg Day', text: 'Leg drive over 400°/s' },
-  'giant-killer': { name: 'Giant Killer', text: 'Beat someone 150+ ELO higher' },
-  'streak-3': { name: '3-Week Streak', text: 'Hit 3 weeks in a row' },
-  'streak-5': { name: '5-Week Streak', text: 'Hit 5 weeks in a row' },
-  'hot-swing': { name: 'Hot Swing of the Day', text: 'Top swing of the day' },
+  'first-serve': { name: 'First Serve', text: 'Analyzed a first swing', icon: 'tennis' },
+  'heat-check': { name: 'Heat Check', text: 'Racket speed over 65 mph', icon: 'flame' },
+  'leg-day': { name: 'Leg Day', text: 'Leg drive over 400°/s', icon: 'leg-drive' },
+  'giant-killer': { name: 'Giant Killer', text: 'Beat someone 150+ ELO higher', icon: 'duel' },
+  'streak-3': { name: '3-Week Streak', text: 'Hit 3 weeks in a row', icon: 'bolt' },
+  'streak-5': { name: '5-Week Streak', text: 'Hit 5 weeks in a row', icon: 'streak' },
+  'hot-swing': { name: 'Hot Swing of the Day', text: 'Top swing of the day', icon: 'ranks' },
 }
 
 export const HOT_SWING = {

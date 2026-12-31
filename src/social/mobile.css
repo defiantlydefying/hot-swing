@@ -142,10 +142,23 @@
   .app .hot-swing { background: linear-gradient(155deg, #282336, var(--panel) 75%); }
   .app .on-court { margin-bottom: 22px; }
   .app .play-card { gap: 12px; }
-  .app .profile-head { gap: 15px; background: linear-gradient(140deg, #292538, var(--panel)); }
-  .app .profile-head > .avatar { width: 62px !important; height: 62px !important; font-size: 24px !important; }
-  .app .profile-head h1 { font-size: 27px; }
-  .app .profile-chips { gap: 5px; }
+  .app .profile-head { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'identity' 'meta' 'progress' 'actions'; gap: 19px; padding: 22px 20px 18px; background: linear-gradient(140deg, #292538, var(--panel)); }
+  .app .profile-identity { gap: 17px; }
+  .app .profile-identity > .avatar { width: 60px !important; height: 60px !important; font-size: 23px !important; }
+  .app .profile-head h1 { font-size: clamp(24px, 6.5vw, 29px); letter-spacing: -.8px; margin-bottom: 8px; }
+  .app .profile-identity .tier { font-size: 9px; padding: 3px 6px; letter-spacing: .8px; white-space: nowrap; }
+  .app .profile-meta { gap: 8px 18px; font-size: 11px; }
+  .app .tier-progress { max-width: none; }
+  .app .tier-progress p { margin-top: 8px; font: 400 11px/1.4 var(--sans); }
+  .app .profile-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; padding-top: 2px; }
+  .app .profile-actions > * { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 46px; padding: 10px; border-radius: 12px; font: 600 13px var(--sans); }
+  .app .profile-stats .big-stat > span { line-height: 1.4; }
+  .app .badge-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .app .badge { padding: 14px 16px; gap: 15px; border-radius: 16px; }
+  .app .badge-copy strong { font-size: 14px; }
+  .app .badge-copy > span { font-size: 11px; }
+  .app .badge-hex { width: 38px; height: 43px; }
+  .app .badge-hex .icon { width: 21px; height: 21px; stroke-width: 1.65; }
   .app .chip { padding: 4px 8px; font-size: 10px; }
   .app .profile-chips .tier { padding: 2px 5px; font-size: 9px; }
 }

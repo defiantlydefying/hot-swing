@@ -5,6 +5,17 @@ import { useSocial } from '../store'
 import { Avatar, Icon, PoseThumb, TierBadge } from '../ui'
 import { PhoneInstall } from '../../mobile/PhoneSupport'
 
+function Badge({ badge, earned }) {
+  return <div className={`badge ${earned ? 'earned' : ''}`}>
+    <span className="badge-hex" aria-hidden="true"><Icon name={badge.icon} size={23} /></span>
+    <div className="badge-copy">
+      <strong>{badge.name}</strong>
+      <span className="muted">{badge.text}</span>
+    </div>
+    {!earned && <span className="sr-only">Not yet earned</span>}
+  </div>
+}
+
 export default function Profile({ id }) {
   const { player, posts, duels, nudge, nudged, sessions } = useSocial()
   const p = player(id ?? ME) ?? player(ME)
@@ -12,29 +23,30 @@ export default function Profile({ id }) {
   const tier = tierFor(p.elo)
   const swings = posts.filter((post) => post.type === 'swing' && post.playerId === p.id)
   const record = duels.filter((d) => d.status === 'done' && (d.challenger === p.id || d.opponent === p.id))
+  const badges = Object.entries(BADGES)
+  const earnedBadges = badges.filter(([key]) => p.badges.includes(key))
+  const lockedBadges = badges.filter(([key]) => !p.badges.includes(key))
   return (
     <div className="page profile-page">
       <section className="card profile-head brackets">
-        <Avatar player={p} size={88} ring />
-        <div className="grow">
-          <h1>{p.name}</h1>
-          <div className="profile-chips">
+        <div className="profile-identity">
+          <Avatar player={p} size={72} ring />
+          <div className="grow">
+            <h1>{p.name}</h1>
             <TierBadge elo={p.elo} />
-            <span className="chip mono">
-              <Icon name="bolt" size={14} /> {p.streak}-week streak
-            </span>
-            <span className="chip mono">
-              {p.wins}–{p.losses} duels
-            </span>
           </div>
-          <div className="tier-progress">
-            <div className="progress-track">
-              <span style={{ width: `${tier.progress * 100}%` }} />
-            </div>
-            <p className="mono tiny">
-              {tier.next ? `${tier.next.min - p.elo} ELO to ${tier.next.name}` : 'Top tier reached'}
-            </p>
+        </div>
+        <div className="profile-meta">
+          <span><Icon name="bolt" size={14} /> {p.streak}-week streak</span>
+          <span>{p.wins} wins · {p.losses} losses</span>
+        </div>
+        <div className="tier-progress">
+          <div className="progress-track" aria-hidden="true">
+            <span style={{ width: `${tier.progress * 100}%` }} />
           </div>
+          <p className="tiny">
+            {tier.next ? `${tier.next.min - p.elo} ELO to ${tier.next.name}` : 'Top tier reached'}
+          </p>
         </div>
         {!isMe && (
           <div className="profile-actions">
@@ -87,21 +99,17 @@ export default function Profile({ id }) {
         </div>
       </>}
 
-      <h2 className="section-label mono">badges · {p.badges.length}</h2>
+      <h2 className="section-label mono">badges · {earnedBadges.length} earned</h2>
       <div className="badge-grid">
-        {Object.entries(BADGES).map(([key, badge]) => {
-          const earned = p.badges.includes(key)
-          return (
-            <div key={key} className={`badge ${earned ? 'earned' : ''}`} title={badge.text}>
-              <span className="badge-hex" aria-hidden="true">
-                <Icon name={key.startsWith('streak') ? 'bolt' : key === 'giant-killer' ? 'duel' : 'spark'} size={20} />
-              </span>
-              <strong className="small">{badge.name}</strong>
-              <span className="muted tiny">{earned ? badge.text : 'Locked'}</span>
-            </div>
-          )
-        })}
+        {earnedBadges.map(([key, badge]) => <Badge key={key} badge={badge} earned />)}
       </div>
+      {!earnedBadges.length && <p className="muted small">Your first badge starts with a swing.</p>}
+      {lockedBadges.length > 0 && <details className="badge-locked" key={p.id}>
+        <summary><span>{lockedBadges.length} badges to unlock</span><Icon name="chevron" size={16} /></summary>
+        <div className="badge-grid">
+          {lockedBadges.map(([key, badge]) => <Badge key={key} badge={badge} earned={false} />)}
+        </div>
+      </details>}
 
       <h2 className="section-label mono">recent swings</h2>
       {swings.length === 0 && <p className="muted small">No posted swings yet.</p>}
